@@ -38,13 +38,14 @@ export async function GET(request: Request) {
       if (data.length < pageSize) return reply({ submissions });
     }
   }
-  const [players, placements, attendance, guests] = await Promise.all([
-    db.from("tryout_submissions").select("id,athlete_first_name,athlete_last_name,age_group,primary_position,secondary_position,school,status,tryout_id,headshot_path,parent_email").in("age_group", [...filmDivisions]).order("athlete_last_name").order("athlete_first_name"),
+  const [players, placements, attendance, guests, officialTeams] = await Promise.all([
+    db.from("tryout_submissions").select("id,athlete_first_name,athlete_last_name,age_group,primary_position,secondary_position,school,status,tryout_id,headshot_path,parent_email").or("referral_source.is.null,referral_source.neq.Staff Draft Add").in("age_group", [...filmDivisions]).order("athlete_last_name").order("athlete_first_name"),
     db.from("tryout_draft_placements").select("registration_id,division,team,parent_email"),
     db.from("tryout_attendance").select("registration_id,checked_in"),
     db.from("tryout_draft_guests").select("id,team,name,parent_email").order("name"),
+    db.from("teams").select("id,name,age_group").eq("active", true).eq("season", "2027").order("age_group").order("name"),
   ]);
-  if (players.error || placements.error || attendance.error || guests.error) return reply({ error: "Couldn’t load the draft board." }, 503);
+  if (players.error || placements.error || attendance.error || guests.error || officialTeams.error) return reply({ error: "Couldn’t load the draft board." }, 503);
   const arrived = new Map(attendance.data.map(row => [row.registration_id, row.checked_in]));
   const photoPaths = [...new Set(players.data.flatMap(row => row.headshot_path ? [row.headshot_path] : []))];
   const signedPhotos = photoPaths.length
@@ -57,7 +58,7 @@ export async function GET(request: Request) {
     checked_in: arrived.get(player.id) ?? (status === "CHECKED_IN"),
   }));
   const playerIds = new Set(pool.map(player => player.id));
-  return reply({ players: pool, guests:guests.data, placements: placements.data.filter(row => playerIds.has(row.registration_id)).map(row => ({
+  return reply({ players: pool, guests:guests.data, officialTeams: officialTeams.data, placements: placements.data.filter(row => playerIds.has(row.registration_id)).map(row => ({
     ...row, registration_email: registrationEmails.get(row.registration_id) || null,
   })) });
 }

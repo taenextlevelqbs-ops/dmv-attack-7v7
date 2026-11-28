@@ -60,13 +60,14 @@ export async function POST(request: Request) {
 
     const body = await request.json();
 
-    const tryoutId = String(
+    let tryoutId = String(
       body.tryout_submission_id ?? ""
     ).trim();
 
     const teamId = String(body.team_id ?? "").trim();
 
-    if (!tryoutId || !teamId) {
+    const guestId = typeof body.draft_guest_id === "string" ? body.draft_guest_id.trim() : "";
+    if ((!tryoutId && !guestId) || (tryoutId && guestId) || !teamId) {
       return NextResponse.json(
         { error: "Athlete and team are required" },
         { status: 400 }
@@ -75,6 +76,17 @@ export async function POST(request: Request) {
 
     const admin = getAdmin();
     const now = new Date().toISOString();
+
+    if (guestId) {
+      const isUuid = (id: string) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+      if (!isUuid(guestId) || !isUuid(teamId)) return NextResponse.json({ error: "Choose a valid draft player and team." }, { status: 400 });
+      const { data, error } = await admin.rpc("prepare_draft_guest_acceptance", {
+        p_guest_id: guestId, p_team_id: teamId, p_staff_id: staff.id,
+      });
+      if (error?.code === "P0001") return NextResponse.json({ error: error.message }, { status: 400 });
+      if (error || !data) throw error ?? new Error("Couldn’t prepare the draft player");
+      tryoutId = data;
+    }
 
     // --------------------------------------------------
     // 1. Load tryout submission
@@ -106,6 +118,7 @@ export async function POST(request: Request) {
           headshot_path,
           linked_athlete_id,
           linked_family_id,
+          referral_source,
           status
         `)
         .eq("id", tryoutId)
@@ -227,7 +240,7 @@ export async function POST(request: Request) {
             family_name: familyName,
             primary_email: parentEmail,
             primary_phone:
-              submission.parent_phone ?? null,
+              submission.parent_phone || null,
           })
           .select("id")
           .single();

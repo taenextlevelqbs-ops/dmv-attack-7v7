@@ -11,11 +11,12 @@ export function decisionEmail(submission: Submission, decision: Decision) {
  const fullName = safe([submission.athlete_first_name,submission.athlete_last_name].filter(Boolean).join(" "));
  const division = safe(submission.age_group);
  const directInvite = submission.referral_source === "Direct Invitation";
+ const staffAdded = submission.referral_source === "Staff Draft Add";
  const content = {
   ACCEPTED: {
    subject: "Congratulations! Welcome to DMV Attack",
    headline: "WELCOME TO THE ATTACK.",
-   message: directInvite ? `Congratulations, ${athlete}! Your DMV Attack direct invitation has been confirmed for the ${division} division. Our staff will share your team assignment and official roster registration steps. Please do not submit a team fee until you receive your official instructions.` : `Congratulations, ${athlete}! Our coaching staff is excited to select you for DMV Attack. Your effort, competitiveness, and performance stood out at tryouts. Your division is ${division}. Our staff will share your team assignment and the next steps for completing your roster registration. Please do not submit a team fee until you receive your official instructions.`,
+   message: staffAdded ? `Congratulations, ${athlete}! You made DMV Attack for the ${division} division. Our coaching staff is excited to have you with us this season. We’ll follow up with your team details and the next steps to complete roster registration.` : directInvite ? `Congratulations, ${athlete}! Your DMV Attack direct invitation has been confirmed for the ${division} division. Our staff will share your team assignment and official roster registration steps. Please do not submit a team fee until you receive your official instructions.` : `Congratulations, ${athlete}! Our coaching staff is excited to select you for DMV Attack. Your effort, competitiveness, and performance stood out at tryouts. Your division is ${division}. Our staff will share your team assignment and the next steps for completing your roster registration. Please do not submit a team fee until you receive your official instructions.`,
   },
   DECLINED: {
    subject: "DMV Attack Tryout Update",

@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import FilmReview from "./film-review";
+import AcceptDraftGuest, { type OfficialTeam } from "./accept-draft-guest";
 import { filmDivisions } from "@/lib/tryout-film";
 import { draftTeams } from "@/lib/tryout-draft-teams";
 
 type Player = { id:string; athlete_first_name:string; athlete_last_name:string; age_group:string; primary_position:string|null; secondary_position:string|null; school:string|null; checked_in:boolean; tryout_id:string; headshot_url:string|null };
 type Placement = { registration_id:string; division:string; team:string; parent_email:string|null; registration_email:string|null };
 type Guest = { id:string; team:string; name:string; parent_email:string|null };
-type Board = { players:Player[]; placements:Placement[]; guests:Guest[] };
+type Board = { players:Player[]; placements:Placement[]; guests:Guest[]; officialTeams: OfficialTeam[] };
 
 const positionLabels = new Map([
   ["Quarterback", "QB"],
@@ -214,11 +215,12 @@ export default function TryoutDraftBoard() {
             })}
             {visibleTeamGuests.map(guest => <li key={guest.id} className="py-3">
               <div className="flex items-center justify-between gap-2">
-                <div><p className="font-bold">{guest.name}</p><p className="text-sm text-amber-300">Not registered yet</p></div>
+                <div><p className="font-bold">{guest.name}</p><p className="text-sm text-amber-300">Added by name</p></div>
                 <button type="button" className={button} disabled={busy || !!error} onClick={() => void save({action:"removeGuest",id:guest.id})}>Remove</button>
               </div>
               <ParentEmail name={guest.name} email={guest.parent_email} disabled={busy || !!error} button={button}
                 onSave={email => save({action:"saveParentEmail",kind:"guest",id:guest.id,email})} />
+              {guest.parent_email && <AcceptDraftGuest guest={guest} teams={board.officialTeams} disabled={busy || !!error} />}
             </li>)}
           </ul>
 
