@@ -3,6 +3,7 @@ import Image from "next/image";
 import {requestJson} from "@/lib/http.mjs";
 
 import Link from "next/link";
+import { compareRosterPositions, rosterPositions } from "@/lib/roster-position-order";
 import { useEffect, useMemo, useState } from "react";
 
 type Athlete = {
@@ -56,6 +57,7 @@ export default function TeamsPage() {
     useState("ALL");
 
   const [search, setSearch] = useState("");
+  const [position, setPosition] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -161,6 +163,9 @@ export default function TeamsPage() {
     };
   }, [teams]);
 
+  const positionOptions = useMemo(() => [...new Set(teams.flatMap(team =>
+    team.assignments.flatMap(assignment => rosterPositions(assignment.athlete))))].sort(), [teams]);
+
   const visibleAssignments = useMemo(() => {
     const term = search
       .trim()
@@ -184,6 +189,7 @@ export default function TeamsPage() {
             return false;
           }
 
+          if (position && !rosterPositions(assignment.athlete).includes(position)) return false;
           if (!term) return true;
 
           const athlete =
@@ -206,6 +212,7 @@ export default function TeamsPage() {
 
           return haystack.includes(term);
         })
+        .sort((a, b) => compareRosterPositions(a.athlete, b.athlete))
         .map((assignment) => ({
           ...assignment,
           team,
@@ -216,6 +223,7 @@ export default function TeamsPage() {
     selectedTeam,
     statusFilter,
     search,
+    position,
   ]);
 
   return (
@@ -396,7 +404,7 @@ export default function TeamsPage() {
             </div>
           </div>
 
-          <div className="mt-5 grid gap-3 lg:grid-cols-[1fr_auto]">
+          <div className="mt-5 grid gap-3 lg:grid-cols-[1fr_auto_auto]">
             <input
               value={search}
               onChange={(event) =>
@@ -406,6 +414,11 @@ export default function TeamsPage() {
               className="rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 text-sm font-semibold outline-none placeholder:text-white/25 focus:border-lime-400"
             />
 
+            <select aria-label="Filter by position" value={position} onChange={event => setPosition(event.target.value)}
+              className="rounded-2xl border border-white/10 bg-black px-5 py-4 text-sm font-bold">
+              <option value="">All positions</option>
+              {positionOptions.map(name => <option key={name}>{name}</option>)}
+            </select>
             <select
               value={statusFilter}
               onChange={(event) =>
@@ -503,12 +516,8 @@ export default function TeamsPage() {
                           </h3>
 
                           <div className="mt-2 text-xs font-bold text-white/50">
-                            {athlete.primary_position ||
-                              "Position N/A"}
-
-                            {athlete.secondary_position
-                              ? ` • ${athlete.secondary_position}`
-                              : ""}
+                            <p>Primary: {athlete.primary_position?.trim() || "Unlisted"}</p>
+                            <p>Secondary: {athlete.secondary_position?.trim() || "Unlisted"}</p>
                           </div>
 
                           <div className="mt-1 truncate text-xs text-white/30">

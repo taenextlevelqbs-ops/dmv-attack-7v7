@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import FilmReview from "./film-review";
+import { compareRosterPositions } from "@/lib/roster-position-order";
 import AcceptDraftGuest, { type OfficialTeam } from "./accept-draft-guest";
 import { filmDivisions } from "@/lib/tryout-film";
 import { draftTeams } from "@/lib/tryout-draft-teams";
@@ -129,7 +130,7 @@ export default function TryoutDraftBoard() {
     if (position === "unlisted") return positions.length === 0;
     return !position || positions.includes(position);
   }
-  const visibleTeamPlayers = teamPlayers.filter(matchesPosition);
+  const visibleTeamPlayers = teamPlayers.filter(matchesPosition).sort(compareRosterPositions);
   const visibleTeamGuests = !position || position === "unlisted" ? teamGuests : [];
   const searchTerm = search.trim().toLowerCase();
   const draftedIds = new Set(placements.map(row => row.registration_id));
@@ -137,7 +138,7 @@ export default function TryoutDraftBoard() {
     matchesPosition(player) && (!division || player.age_group === division)
     && (playerStatus === "all" || draftedIds.has(player.id) === (playerStatus === "drafted"))
     && [player.athlete_first_name, player.athlete_last_name, player.school, player.primary_position, player.secondary_position, player.tryout_id]
-      .join(" ").toLowerCase().includes(searchTerm)) ?? [];
+      .join(" ").toLowerCase().includes(searchTerm)).sort(compareRosterPositions) ?? [];
   const poolGuests = !position || position === "unlisted" ? guests.filter(guest =>
     playerStatus !== "available" && guest.name.toLowerCase().includes(searchTerm)
     && (!division || draftTeams.some(item => item.id === guest.team && item.division === division))) : [];
@@ -205,7 +206,7 @@ export default function TryoutDraftBoard() {
               const placement = placements.find(row => row.team === team.id && row.registration_id === player.id);
               return <li key={player.id} className="py-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-3"><PlayerPhoto url={player.headshot_url} /><div><p className="font-bold">{playerName(player)}</p><p className="text-sm text-white/65">{player.tryout_id} · {playerPositions(player).join(" / ") || "Position unlisted"}</p></div></div>
+                  <div className="flex min-w-0 items-center gap-3"><PlayerPhoto url={player.headshot_url} /><div><p className="font-bold">{playerName(player)}</p><p className="text-sm text-white/65">{player.tryout_id}</p><p className="text-sm text-white/65">Primary: {player.primary_position?.trim() || "Unlisted"}</p><p className="text-sm text-white/65">Secondary: {player.secondary_position?.trim() || "Unlisted"}</p></div></div>
                   <button type="button" className={button} disabled={busy || !!error} onClick={() => void save({registrationId:player.id,remove:true})}>Remove</button>
                 </div>
                 <ParentEmail key={team.id} name={playerName(player)} email={placement?.parent_email ?? null}
@@ -251,7 +252,9 @@ export default function TryoutDraftBoard() {
             const peer = placements.find(row => row.registration_id === player.id && row.division === team.division);
             const assigned = placements.filter(row => row.registration_id === player.id).map(row => draftTeams.find(item=>item.id === row.team)?.label).filter(Boolean);
             return <li key={player.id} className="flex items-center justify-between gap-2 py-3">
-              <div className="flex min-w-0 items-center gap-3"><PlayerPhoto url={player.headshot_url} /><div><p className="font-bold">{playerName(player)}</p><p className="text-sm text-white/65">{[player.tryout_id,player.primary_position,player.secondary_position,player.school,player.checked_in ? "Checked in" : "No recorded check-in"].filter(Boolean).join(" · ")}</p>
+              <div className="flex min-w-0 items-center gap-3"><PlayerPhoto url={player.headshot_url} /><div><p className="font-bold">{playerName(player)}</p><p className="text-sm text-white/65">{[player.tryout_id,player.school,player.checked_in ? "Checked in" : "No recorded check-in"].filter(Boolean).join(" · ")}</p>
+              <p className="text-sm text-white/65">Primary: {player.primary_position?.trim() || "Unlisted"}</p>
+              <p className="text-sm text-white/65">Secondary: {player.secondary_position?.trim() || "Unlisted"}</p>
               {!!assigned.length && <p className="text-sm text-lime-300">Drafted: {assigned.join(", ")}</p>}</div></div>
               {peer?.team !== team.id && <button type="button" className={button + " shrink-0 bg-lime-400 text-black"}
                 disabled={busy || !!error} onClick={() => void save({registrationId:player.id,remove:false})}>{peer ? "Move here" : "Add"}</button>}
