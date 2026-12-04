@@ -34,18 +34,32 @@ export default async function FoundationAdminPage() {
   const {data:signed} = await db.storage.from("foundation-logos").createSignedUrl(item.logo_path, 3600);
   return {...item, logo_url:signed?.signedUrl || null};
  }));
- const gross = orders.filter(o=>o.status==="PAID").reduce((a,o)=>a+o.amount_cents,0);
- const paidSponsors = orders.filter(o=>o.kind==="SPONSORSHIP"&&o.status==="PAID").length;
+ const goalCents = 750000;
+ const seasonStart = "2026-08-01T04:00:00Z";
+ const seasonEnd = "2027-08-01T04:00:00Z";
+ let raised = 0;
+ let totalsAvailable = true;
+ for (let offset = 0; ; offset += 500) {
+  const page = await db.from("foundation_contributions")
+   .select("amount_cents,refunded_cents").in("status",["PAID","PARTIALLY_REFUNDED","REFUNDED"])
+   .gte("created_at",seasonStart).lt("created_at",seasonEnd)
+   .order("id").range(offset,offset+499);
+  if (page.error) { totalsAvailable = false; break; }
+  for (const contribution of page.data) raised += Math.max(0,contribution.amount_cents-(contribution.refunded_cents || 0));
+  if (page.data.length < 500) break;
+ }
+ const money = (cents:number) => (cents/100).toLocaleString("en-US",{style:"currency",currency:"USD"});
  return <main className="min-h-screen bg-black px-4 py-10 text-white md:px-8">
   <div className="mx-auto max-w-6xl">
    <Link href="/admin" className="text-xs font-black uppercase tracking-widest text-lime-400">Back To Command Center</Link>
    <h1 className="mt-5 text-3xl font-black uppercase md:text-5xl">Foundation & Sponsors</h1>
    <p className="mt-3 max-w-2xl text-sm leading-7 text-white/60">Private owner-only contributor details, payment records and logo approvals. Stripe webhook updates payment status. Approve uploaded logos only after reviewing the business and artwork.</p>
-   <div className="mt-7 grid gap-4 sm:grid-cols-3">
-    <div className="rounded-2xl border border-white/10 p-6"><p className="text-xs text-white/50">Paid in recent 100 records</p><p className="mt-2 text-3xl font-black">{(gross/100).toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0})}</p></div>
-    <div className="rounded-2xl border border-white/10 p-6"><p className="text-xs text-white/50">Paid business sponsors</p><p className="mt-2 text-3xl font-black">{paidSponsors}</p></div>
-    <div className="rounded-2xl border border-white/10 p-6"><p className="text-xs text-white/50">Publicly featured</p><p className="mt-2 text-3xl font-black">{orders.filter(o=>o.published).length}</p></div>
+   <h2 className="mt-7 text-xl font-bold">2027 fundraising goal</h2>
+   <p className="my-2 text-sm text-white/65">August 2026 through July 2027. Donations and sponsorships after recorded refunds, before processing fees.</p>
+   <div className="grid gap-4 sm:grid-cols-3">
+    {Object.entries({Goal:money(goalCents),Raised:totalsAvailable?money(raised):"Unavailable",Remaining:totalsAvailable?money(Math.max(0,goalCents-raised)):"Unavailable"}).map(([label,value])=><div key={label} className="rounded-2xl border border-white/10 p-6"><p>{label}</p><strong className="text-3xl">{value}</strong></div>)}
    </div>
+   <Link href="/admin/payments" className="mt-5 inline-block font-bold text-lime-400">View player fees and balances</Link>
    {error && <p role="alert" className="mt-8 text-red-300">Unable to load foundation records. Confirm the database migration and service configuration.</p>}
    <div className="mt-8 space-y-4">
     {orders.map(order=><article key={order.id} className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 md:p-7">
