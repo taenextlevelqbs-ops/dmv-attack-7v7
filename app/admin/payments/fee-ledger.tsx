@@ -147,6 +147,11 @@ export default function FeeLedger() {
     );
   });
   const current = data?.accounts.find((a) => a.id === selected);
+  const seasonAccounts = (data?.accounts ?? []).filter((account) => account.season === "2027");
+  const uniformBundleCents = 6250;
+  const uniformBudget = new Set(seasonAccounts.map((account) => account.registration_id)).size * uniformBundleCents;
+  const projectedFees = seasonAccounts.reduce((total, account) => total + account.fee_cents - account.discount_cents, 0);
+  const collectedFees = seasonAccounts.reduce((total, account) => total + account.paid_cents, 0);
   const sum = (key: "paid_cents" | "balance_cents" | "credit_cents") =>
     rows.reduce((total, a) => total + a[key], 0);
   function exportCsv() {
@@ -263,6 +268,32 @@ export default function FeeLedger() {
                 </div>
               ))}
             </div>
+            <section className="mb-5 rounded-xl border border-white/15 p-5">
+              <h2 className="text-xl font-bold">2027 season budget</h2>
+              <p className="my-2 text-sm text-white/60">
+                Uniforms cost {formatMoney(uniformBundleCents)} per player for three uniforms and two towels.
+                The budget assumes one bundle per player with a 2027 fee account.
+              </p>
+              <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                {[
+                  ["Fees if paid in full", projectedFees],
+                  ["Fees collected so far", collectedFees],
+                  ["Budgeted uniform expense", uniformBudget],
+                  ["Projected after uniforms", projectedFees - uniformBudget],
+                ].map(([label, amount]) => (
+                  <div key={label} className="rounded-lg border border-white/15 p-3">
+                    <dt className="text-sm text-white/60">{label}</dt>
+                    <dd className="mt-1 text-xl font-bold">{formatMoney(Number(amount))}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-3 text-sm text-white/60">
+                Projection before Stripe fees and other season expenses.
+              </p>
+              <Link href="/admin/foundation" className="mt-3 inline-block text-sm text-lime-400 underline">
+                View donations and sponsorships
+              </Link>
+            </section>
             <details className="mb-5 rounded-xl border border-white/15 p-5">
               <summary className="cursor-pointer py-2 font-bold">
                 Private default team fee
