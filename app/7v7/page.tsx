@@ -1,5 +1,4 @@
 import Image from "next/image";
-import TryoutEvents from "@/components/tryout-events";
 import RoadToNationals from "@/components/road-to-nationals";
 import Link from "next/link";
 import DmvPageHeader from "@/components/dmv-page-header";
@@ -95,7 +94,6 @@ export default function SevenOnSevenPage() {
   return (
     <main className="min-h-screen bg-black text-white">
       <RoadToNationals />
-      <TryoutEvents compact />
 
       <DmvPageHeader
         eyebrow="DMV Attack"

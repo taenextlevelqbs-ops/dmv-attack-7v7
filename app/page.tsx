@@ -1,7 +1,6 @@
 import { stripeDatabase } from "@/lib/finance/stripe";
 import Image from "next/image";
 import Link from "next/link";
-import TryoutEvents from "@/components/tryout-events";
 import {TRYOUT_DESCRIPTION} from "@/lib/tryouts.mjs";
 export const metadata={title:{absolute:"DMV Attack 7v7 | Northern Virginia Football"},description:TRYOUT_DESCRIPTION};
 
@@ -11,8 +10,8 @@ const programs = [
     title: "Find Your Team.",
     description: "Competitive football for 10U, 12U, 14U, 15U and 18U. Build your game, compete together and prepare for what comes next.",
     image: "/fullteam.jpeg",
-    href: "/tryouts",
-    action: "Explore tryouts",
+    href: "/contact",
+    action: "Ask about roster openings",
   },
   {
     eyebrow: "02 / Big Man 5v5",
@@ -70,8 +69,8 @@ export default async function HomePage() {
             </h1>
             <p className="mt-7 max-w-lg text-base leading-8 text-white/65 md:text-lg">Build your game. Find your people. Compete with purpose. Football development for the next generation of DMV athletes—on the field and beyond it.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/tryouts" className="inline-flex items-center justify-center gap-5 rounded-full bg-lime-400 px-7 py-4 text-xs font-black uppercase tracking-wider text-black transition hover:bg-lime-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lime-400">Find Your Team </Link>
-              <Link href="#programs" className="inline-flex items-center justify-center gap-5 rounded-full border border-white/25 px-7 py-4 text-xs font-black uppercase tracking-wider transition hover:bg-white/10">Explore Programs </Link>
+              <Link href="/portal" className="inline-flex items-center justify-center gap-5 rounded-full bg-lime-400 px-7 py-4 text-xs font-black uppercase tracking-wider text-black transition hover:bg-lime-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lime-400">Accepted Family Sign-In</Link>
+              <Link href="/7v7" className="inline-flex items-center justify-center gap-5 rounded-full border border-white/25 px-7 py-4 text-xs font-black uppercase tracking-wider transition hover:bg-white/10">2027 Season Schedule</Link>
             </div>
             <div className="mt-10 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/15 pt-5 text-[10px] font-bold uppercase tracking-[0.15em] text-white/45">
               <span>7v7 Football</span><span>Big Man 5v5</span><span>Position Development</span>
@@ -94,9 +93,9 @@ export default async function HomePage() {
       <section aria-label="Plan your next step" className="border-b border-white/10">
         <div className="mx-auto grid max-w-7xl divide-y divide-white/10 md:grid-cols-3 md:divide-x md:divide-y-0">
           {[
-            { number: "01", title: "Join The Team", text: "Find your division and register for tryouts.", href: "/tryouts" },
+            { number: "01", title: "Family Portal", text: "Sign in to see your linked athletes.", href: "/portal" },
             { number: "02", title: "Plan Your Season", text: "Explore tournament stops and the schedule.", href: "/7v7" },
-            { number: "03", title: "Big Man 5v5", text: "O-line + D-line. Get details and sign up.", href: "/big-man#signup" },
+            { number: "03", title: "Interested in joining?", text: "Contact us to ask about openings for your age group.", href: "/contact" },
           ].map((item) => (
             <Link key={item.number} href={item.href} className="group flex items-center gap-4 px-4 py-7 transition hover:bg-lime-400/[0.06] md:px-8">
               <span className="text-xs font-black text-lime-400/60">{item.number}</span>
@@ -107,7 +106,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <TryoutEvents compact />
       {/* PROGRAMS */}
       <section id="programs" className="scroll-mt-24 border-b border-white/10">
 
@@ -212,7 +210,7 @@ export default async function HomePage() {
             <p className="mt-2 text-sm leading-7 text-white/55">Teams, training and opportunities for DMV athletes.</p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Link href="/tryouts" className="inline-flex justify-center rounded-full bg-lime-400 px-6 py-3 text-xs font-black uppercase tracking-wider text-black transition hover:bg-lime-300">Explore Tryouts</Link>
+            <Link href="/contact" className="inline-flex justify-center rounded-full bg-lime-400 px-6 py-3 text-xs font-black uppercase tracking-wider text-black transition hover:bg-lime-300">Ask About Roster Openings</Link>
             <Link href="/foundation#sponsor" className="inline-flex justify-center rounded-full border border-white/20 px-6 py-3 text-xs font-black uppercase tracking-wider transition hover:border-lime-400/50 hover:text-lime-400">Become a Sponsor</Link>
           </div>
         </div>
