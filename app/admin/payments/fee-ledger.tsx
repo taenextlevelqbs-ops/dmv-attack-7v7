@@ -149,6 +149,9 @@ export default function FeeLedger() {
   const current = data?.accounts.find((a) => a.id === selected);
   const seasonAccounts = (data?.accounts ?? []).filter((account) => account.season === "2027");
   const uniformBundleCents = 6250;
+  const tournamentCount = 6;
+  const tournamentEntryCents = 55000 + 4 * 60000;
+  const tournamentBudget = tournamentCount * tournamentEntryCents;
   const uniformBudget = new Set(seasonAccounts.map((account) => account.registration_id)).size * uniformBundleCents;
   const projectedFees = seasonAccounts.reduce((total, account) => total + account.fee_cents - account.discount_cents, 0);
   const collectedFees = seasonAccounts.reduce((total, account) => total + account.paid_cents, 0);
@@ -279,7 +282,9 @@ export default function FeeLedger() {
                   ["Fees if paid in full", projectedFees],
                   ["Fees collected so far", collectedFees],
                   ["Budgeted uniform expense", uniformBudget],
-                  ["Projected after uniforms", projectedFees - uniformBudget],
+                  ["Tournament entry per event", tournamentEntryCents],
+                  ["Budgeted tournament entries", tournamentBudget],
+                  ["Projected after uniforms and tournaments", projectedFees - uniformBudget - tournamentBudget],
                 ].map(([label, amount]) => (
                   <div key={label} className="rounded-lg border border-white/15 p-3">
                     <dt className="text-sm text-white/60">{label}</dt>
@@ -288,7 +293,7 @@ export default function FeeLedger() {
                 ))}
               </dl>
               <p className="mt-3 text-sm text-white/60">
-                Projection before Stripe fees and other season expenses.
+                Tournament estimate uses Duel in the DMV rates for all six events: $550 for 12U and $600 each for 14U, 15U, and both 18U teams. Projection is before Stripe fees and other season expenses.
               </p>
               <Link href="/admin/foundation" className="mt-3 inline-block text-sm text-lime-400 underline">
                 View donations and sponsorships
