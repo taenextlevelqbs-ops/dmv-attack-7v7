@@ -152,6 +152,14 @@ export default function FeeLedger() {
   const tournamentCount = 6;
   const tournamentEntryCents = 55000 + 4 * 60000;
   const tournamentBudget = tournamentCount * tournamentEntryCents;
+  const coachRooms = 4;
+  const coachTrips = [
+    { event: "Music City Mayhem · Murfreesboro, TN · Mar 13–14", nights: 2, nightlyCents: 17500, transportCents: 65000 },
+    { event: "Football City Clash · Rock Hill, SC · Mar 20–21", nights: 2, nightlyCents: 16000, transportCents: 55000 },
+    { event: "PA Classic · West Bradford Township, PA · Apr 10–11", nights: 2, nightlyCents: 15000, transportCents: 40000 },
+  ];
+  const hotelBudget = coachTrips.reduce((sum, trip) => sum + coachRooms * trip.nights * trip.nightlyCents, 0);
+  const transportBudget = coachTrips.reduce((sum, trip) => sum + trip.transportCents, 0);
   const uniformBudget = new Set(seasonAccounts.map((account) => account.registration_id)).size * uniformBundleCents;
   const projectedFees = seasonAccounts.reduce((total, account) => total + account.fee_cents - account.discount_cents, 0);
   const collectedFees = seasonAccounts.reduce((total, account) => total + account.paid_cents, 0);
@@ -295,6 +303,21 @@ export default function FeeLedger() {
               <p className="mt-3 text-sm text-white/60">
                 Tournament estimate uses Duel in the DMV rates for all six events: $550 for 12U and $600 each for 14U, 15U, and both 18U teams. Projection is before Stripe fees and other season expenses.
               </p>
+              <h3 className="mt-6 text-lg font-bold">Coach travel estimates</h3>
+              <p className="my-2 text-sm text-white/60">
+                Four rooms for two nights per trip. Nightly hotel allowances include taxes. Optional transportation budgets assume one shared rental and include fuel and tolls. Rates are planning allowances.
+              </p>
+              <ul className="space-y-2">
+                {coachTrips.map((trip) => (
+                  <li key={trip.event} className="rounded-lg border border-white/15 p-3 text-sm">
+                    <strong>{trip.event}</strong>
+                    <p>Hotels {formatMoney(coachRooms * trip.nights * trip.nightlyCents)} · Optional transportation {formatMoney(trip.transportCents)} · Total with rental {formatMoney(coachRooms * trip.nights * trip.nightlyCents + trip.transportCents)}</p>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3">Hotels {formatMoney(hotelBudget)} · Optional transportation {formatMoney(transportBudget)} · Total with rentals {formatMoney(hotelBudget + transportBudget)}</p>
+              <p className="mt-2 font-bold">Projected balance after uniforms, entries and coach travel with rentals {formatMoney(projectedFees - uniformBudget - tournamentBudget - hotelBudget - transportBudget)}</p>
+              <p className="mt-2 text-sm text-white/60">Maryland and Virginia are local. Indianapolis Nationals travel is pending and excluded from this estimate.</p>
               <Link href="/admin/foundation" className="mt-3 inline-block text-sm text-lime-400 underline">
                 View donations and sponsorships
               </Link>
