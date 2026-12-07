@@ -1,0 +1,196 @@
+import { createClient as serviceClient } from "@supabase/supabase-js";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+const testEmail = "takwancrews+dmvparent@gmail.com";
+const sampleId = "00000000-0000-4000-8000-000000000027";
+const field = "rounded-lg border border-white/30 bg-black px-3 py-2";
+const button = "rounded-lg bg-lime-400 px-4 py-2 font-bold text-black";
+
+function db() {
+  return serviceClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+async function players(email?: string) {
+  const admin = db();
+  const { data: assignments, error } = await admin.from("roster_assignments")
+    .select("tryout_submission_id,teams!inner(name,season)")
+    .eq("teams.season", "2027").in("roster_status", ["ACCEPTED", "ACTIVE"]);
+  if (error) throw new Error("Unable to load the roster.");
+  const ids = [...new Set(assignments.map((row) => row.tryout_submission_id))];
+  if (!ids.length) return [];
+  const { data, error: lookupError } = await admin.from("tryout_submissions")
+    .select("id,athlete_first_name,athlete_last_name,parent_email").in("id", ids);
+  if (lookupError) throw new Error("Unable to load player records.");
+  return data.filter((row) => !email || row.parent_email?.trim().toLowerCase() === email)
+    .map((row) => ({
+      id: row.id,
+      name: [row.athlete_first_name, row.athlete_last_name].join(" "),
+      teams: assignments.filter((entry) => entry.tryout_submission_id === row.id).flatMap((entry) =>
+        (Array.isArray(entry.teams) ? entry.teams : [entry.teams]).map((team) => team.name)),
+    })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function requestLink(form: FormData) {
+  "use server";
+  const email = String(form.get("email") || "").trim().toLowerCase();
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.DMV_ATTACK_EMAIL_FROM || "DMV Attack 7v7 <notifications@dmvattack.com>";
+  if (!key) redirect("/family-access?notice=unavailable");
+  if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    try {
+      const eligible = email === testEmail || (await players(email)).length > 0;
+      if (eligible) {
+        const admin = db();
+        const { error } = await admin.from("family_link_requests").insert({
+          email, bucket: Math.floor(Date.now() / 900000),
+        });
+        if (!error) {
+          const { data, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email });
+          if (linkError || !data?.properties?.hashed_token) throw new Error("Unable to generate family link");
+          const link = new URL("https://www.dmvattack.com/family-access");
+          link.searchParams.set("token", data.properties.hashed_token);
+          const response = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from, to: [email], reply_to: "dmvattack@gmail.com", subject: "Sign in to your DMV Attack Family Portal",
+              text: `Open this one-time link and tap Continue to sign in.\n\n${link}\n\nDMV Attack Coaching Staff`,
+            }),
+          });
+          if (!response.ok) throw new Error("Unable to send family link");
+        }
+      }
+    } catch {
+      console.error("Family portal link request failed");
+    }
+  }
+  redirect("/family-access?notice=requested");
+}
+
+async function confirmLink(form: FormData) {
+  "use server";
+  const token = String(form.get("token") || "");
+  if (!/^[a-f0-9]{48,128}$/i.test(token)) redirect("/family-access?notice=expired");
+  const supabase = await createClient();
+  const { error } = await supabase.auth.verifyOtp({ token_hash: token, type: "magiclink" });
+  redirect(error ? "/family-access?notice=expired" : "/family-access");
+}
+
+async function identity() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user?.email_confirmed_at || !user.email) return null;
+  const { data: profile, error } = await db().from("profiles").select("role").eq("id", user.id).maybeSingle();
+  if (error) throw new Error("Unable to verify account role.");
+  return { email: user.email.trim().toLowerCase(), staff: ["OWNER", "ADMIN"].includes(profile?.role || "") };
+}
+
+async function saveChoices(form: FormData) {
+  "use server";
+  const user = await identity();
+  if (!user || user.staff) redirect("/family-access");
+  const id = String(form.get("id") || "");
+  const allowed = user.email === testEmail ? id === sampleId : (await players(user.email)).some((row) => row.id === id);
+  if (!allowed) redirect("/family-access");
+  const raw = [1, 2, 3].map((rank) => String(form.get(`choice${rank}`) || "").trim());
+  const choices = raw.filter(Boolean).map(Number);
+  if (!raw[0] || !raw[1] || raw.some((n) => n && !/^\d{1,2}$/.test(n)) || new Set(choices).size !== choices.length) {
+    redirect("/family-access?notice=invalid");
+  }
+  const admin = db();
+  const { error } = await admin.rpc("save_family_jersey_choices", { p_id: id, p_choices: choices });
+  redirect(error ? "/family-access?notice=locked" : "/family-access?notice=saved");
+}
+
+async function assignNumber(form: FormData) {
+  "use server";
+  const user = await identity();
+  if (!user?.staff) redirect("/family-access");
+  const id = String(form.get("id") || "");
+  const number = String(form.get("number") || "").trim();
+  if (!/^\d{1,2}$/.test(number)) redirect("/family-access?notice=invalid");
+  const { error } = await db().rpc("assign_family_jersey_number", { p_id: id, p_number: Number(number) });
+  redirect(error ? "/family-access?notice=conflict" : "/family-access?notice=saved");
+}
+
+async function signOut() {
+  "use server";
+  await (await createClient()).auth.signOut();
+  redirect("/family-access");
+}
+
+export default async function FamilyAccess({ searchParams }: {
+  searchParams: Promise<{ token?: string; notice?: string; team?: string }>;
+}) {
+  const { token, notice, team } = await searchParams;
+  const user = token ? null : await identity();
+  const roster = !user ? [] : user.staff ? await players() : user.email === testEmail
+    ? [{ id: sampleId, name: "Sample Player", teams: ["Test team"] }] : await players(user.email);
+  const teams = [...new Set(roster.flatMap((row) => row.teams))].sort();
+  const { data: submissions, error } = roster.length
+    ? await db().from("family_jersey_choices").select("registration_id,choices,final_number").in("registration_id", roster.map((row) => row.id))
+    : { data: [], error: null };
+  if (error) throw new Error("Unable to load jersey choices.");
+  const saved = new Map((submissions ?? []).map((row) => [row.registration_id, row]));
+  const notices: Record<string, string> = {
+    requested: "If this email is linked to an accepted player, check your inbox and spam folder for your sign-in link.",
+    unavailable: "Email sign-in is temporarily unavailable.",
+    expired: "This sign-in link expired or was already used. Request another link below.",
+    invalid: "Enter two or three different numbers from 0 to 99.",
+    locked: "Unable to save. Your coach may have finalized the number.",
+    conflict: "Unable to assign that number. Check whether it is in use on one of the player’s teams.",
+    saved: "Saved.",
+  };
+  return <main className="min-h-screen bg-black px-4 py-12 text-white">
+    <div className="mx-auto max-w-2xl space-y-6">
+      <h1 className="text-3xl font-black">{user?.staff ? "Jersey Number Requests" : "DMV Attack Family Portal"}</h1>
+      {notice && notices[notice] && <p role="status">{notices[notice]}</p>}
+      {token ? <form action={confirmLink}>
+        <input type="hidden" name="token" value={token} />
+        <button className={button}>Continue to sign in</button>
+      </form> : !user ? <form action={requestLink} className="grid gap-3">
+        <label className="grid gap-2">Registration email<input className={field} type="email" name="email" required maxLength={254} autoComplete="email" /></label>
+        <button className={button}>Send sign-in link</button>
+      </form> : <>
+        <form action={signOut}><button className="underline">Sign out</button></form>
+        {user.staff && <form className="flex flex-wrap gap-2">
+          <select className={field} name="team" aria-label="Team" defaultValue={team || ""}>
+            <option value="">All teams</option>{teams.map((name) => <option key={name}>{name}</option>)}
+          </select><button className={button}>Filter by team</button>
+        </form>}
+        {!roster.length && <p>No accepted players are linked to this email. Contact dmvattack@gmail.com for help.</p>}
+        {roster.filter((row) => !user.staff || !team || row.teams.includes(team)).map((row) => {
+          const record = saved.get(row.id);
+          const conflicts = user.staff ? (record?.choices ?? []).filter((number: number) => roster.some((other) =>
+            other.id !== row.id && other.teams.some((name) => row.teams.includes(name)) &&
+            (saved.get(other.id)?.choices?.includes(number) || saved.get(other.id)?.final_number === number))) : [];
+          return <section key={row.id} className="space-y-3 rounded-xl border border-white/20 p-4">
+            <h2 className="text-xl font-bold">{row.name}</h2>
+            <p>{row.teams.join(" · ")}</p>
+            {record?.final_number != null && <p>Assigned number {record.final_number}</p>}
+            {user.staff ? <>
+              <p>Ranked choices {record?.choices?.join(", ") || "Pending"}</p>
+              {conflicts.length > 0 && <p className="text-amber-200">Shared preferences {conflicts.join(", ")}</p>}
+              {record && <form action={assignNumber} className="flex flex-wrap gap-2">
+                <input type="hidden" name="id" value={row.id} />
+                <input className={field} name="number" type="number" min="0" max="99" required aria-label="Final jersey number" />
+                <button className={button}>Assign number</button>
+              </form>}
+            </> : record?.final_number == null && <form action={saveChoices} className="grid gap-3">
+              <input type="hidden" name="id" value={row.id} />
+              {[1, 2, 3].map((rank) => <label key={rank} className="grid gap-1">
+                Choice {rank}{rank === 3 && " (optional)"}
+                <input className={field} name={`choice${rank}`} type="number" min="0" max="99" required={rank < 3} defaultValue={record?.choices?.[rank - 1]} />
+              </label>)}
+              <button className={button}>Save jersey choices</button>
+            </form>}
+          </section>;
+        })}
+      </>}
+    </div>
+  </main>;
+}
