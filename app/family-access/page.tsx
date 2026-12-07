@@ -117,6 +117,41 @@ async function assignNumber(form: FormData) {
   redirect(error ? "/family-access?notice=conflict" : "/family-access?notice=saved");
 }
 
+async function savePlayerProfile(form: FormData) {
+  "use server";
+  const user = await identity();
+  const id = String(form.get("id") || "");
+  if (!user || user.staff || user.email === testEmail || !(await players(user.email)).some((row) => row.id === id)) {
+    redirect("/family-access");
+  }
+  const school = String(form.get("school") || "").trim();
+  const position = String(form.get("position") || "").trim();
+  const photo = form.get("photo");
+  if (!school || school.length > 120 || !position || position.length > 60 ||
+      !(photo instanceof File) || photo.size < 12 || photo.size > 750000) {
+    redirect("/family-access?notice=profile_input");
+  }
+  const bytes = new Uint8Array(await photo.arrayBuffer());
+  const header = new TextDecoder("ascii").decode(bytes.slice(0, 12));
+  const type = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 ? "jpeg"
+    : bytes[0] === 137 && header.slice(1, 4) === "PNG" ? "png"
+    : header.startsWith("RIFF") && header.slice(8) === "WEBP" ? "webp" : null;
+  if (!type) redirect("/family-access?notice=profile_input");
+  const admin = db();
+  const storage = admin.storage.from("tryout-headshots");
+  const path = `family-profile/${id}/${crypto.randomUUID()}.${type}`;
+  const upload = await storage.upload(path, bytes, { contentType: `image/${type}` });
+  if (upload.error) redirect("/family-access?notice=profile_error");
+  const result = await admin.rpc("complete_accepted_player_profile", {
+    p_id: id, p_email: user.email, p_school: school, p_position: position, p_photo: path,
+  });
+  if (result.error) {
+    await storage.remove([path]);
+    redirect("/family-access?notice=profile_error");
+  }
+  redirect("/family-access?notice=profile_saved");
+}
+
 async function signOut() {
   "use server";
   await (await createClient()).auth.signOut();
@@ -144,6 +179,9 @@ export default async function FamilyAccess({ searchParams }: {
     locked: "Unable to save. Your coach may have finalized the number.",
     conflict: "Unable to assign that number. Check whether it is in use on one of the player’s teams.",
     saved: "Saved.",
+    profile_saved: "Player details and roster photo saved.",
+    profile_error: "Unable to save the player profile. Please try again.",
+    profile_input: "Enter the school and position, and choose a JPG, PNG, or WebP photo up to 750 KB.",
   };
   return <main className="min-h-screen bg-black px-4 py-12 text-white">
     <div className="mx-auto max-w-2xl space-y-6">
@@ -171,6 +209,16 @@ export default async function FamilyAccess({ searchParams }: {
           return <section key={row.id} className="space-y-3 rounded-xl border border-white/20 p-4">
             <h2 className="text-xl font-bold">{row.name}</h2>
             <p>{row.teams.join(" · ")}</p>
+            {user.staff === false && user.email !== testEmail && <details>
+              <summary className="cursor-pointer font-bold text-lime-300">Complete player profile</summary>
+              <form action={savePlayerProfile} className="mt-3 grid gap-3">
+                <input type="hidden" name="id" value={row.id} />
+                <label className="grid gap-1">School<input className={field} name="school" required maxLength={120} /></label>
+                <label className="grid gap-1">Primary position<input className={field} name="position" required maxLength={60} /></label>
+                <label className="grid gap-1">Roster photo (JPG, PNG, or WebP, up to 750 KB)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
+                <button className={button}>Save player profile</button>
+              </form>
+            </details>}
             {record?.final_number != null && <p>Assigned number {record.final_number}</p>}
             {user.staff ? <>
               <p>Ranked choices {record?.choices?.join(", ") || "Pending"}</p>
