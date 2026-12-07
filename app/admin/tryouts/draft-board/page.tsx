@@ -110,6 +110,8 @@ export default function TryoutDraftBoard() {
     return () => { ++version.current; window.clearInterval(timer); };
   }, [busy, load]);
   const team = draftTeams.find(item => item.id === teamId) ?? draftTeams[0];
+  const official12U = board?.officialTeams.find(item => item.age_group === "12U");
+  const registered12U = board?.players.filter(player => player.age_group === "12U").length ?? 0;
   const placements = board?.placements ?? [];
   const guests = board?.guests ?? [];
   const teamGuests = guests.filter(guest => guest.team === team.id);
@@ -199,7 +201,21 @@ export default function TryoutDraftBoard() {
       {board && view !== "film" && <div className="grid gap-5 md:grid-cols-2">
         <section className={"rounded-2xl border border-white/20 p-4 md:block " + (view === "roster" ? "" : "hidden")}>
           <h2 className="text-xl font-bold">{team.label} draft roster</h2>
-          {!teamPlayers.length && !teamGuests.length && <p className="mt-3 text-white/65">Add players from the tryout list.</p>}
+          {team.id === "12u" && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              {official12U && <Link href={`/admin/teams?team=${official12U.id}`} className={button}>Official 12U roster</Link>}
+              <button type="button" className={button} onClick={() => {
+                setDivision("12U");
+                setSearch("");
+                setPosition("");
+                setPlayerStatus("all");
+                setView("players");
+              }}>
+                Review 12U registrations ({registered12U})
+              </button>
+            </div>
+          )}
+          {!teamPlayers.length && !teamGuests.length && <p className="mt-3 text-white/65">This draft roster is empty. Add players from the tryout list.</p>}
           {position && !visibleTeamPlayers.length && !visibleTeamGuests.length && !!(teamPlayers.length || teamGuests.length) && <p className="mt-3 text-white/65">No players on this roster match this position.</p>}
           <ul className="mt-2 divide-y divide-white/15">
             {visibleTeamPlayers.map(player => {
