@@ -56,6 +56,46 @@ function signedDemo(date: string) {
     .update("dmv-family-demo:" + date).digest("hex");
 }
 
+const tournaments = [
+  { dates: "Feb 27–28", name: "Duel in the DMV", location: "Upper Marlboro, MD", ends: "2027-03-01T00:00:00-05:00" },
+  { dates: "Mar 13–14", name: "Music City Mayhem", location: "Murfreesboro, TN", ends: "2027-03-15T00:00:00-04:00" },
+  { dates: "Mar 20–21", name: "Football City Clash", location: "Rock Hill, SC", ends: "2027-03-22T00:00:00-04:00" },
+  { dates: "Apr 3–4", name: "Virginia Frenzy", location: "Gainesville, VA", ends: "2027-04-05T00:00:00-04:00" },
+  { dates: "Apr 10–11", name: "PA Classic", location: "West Bradford Township, PA", ends: "2027-04-12T00:00:00-04:00" },
+  { dates: "May 1–2", name: "National Championship", location: "Indianapolis, IN", ends: "2027-05-03T00:00:00-04:00" },
+];
+
+function FamilySchedule({ teams }: { teams: string[] }) {
+  const practiceTimes = [...new Set(teams.flatMap(name => {
+    if (/^(12U|14U)\b/i.test(name)) return ["2:00–3:00 p.m."];
+    if (/^15U\b/i.test(name)) return ["3:00–4:15 p.m."];
+    return [];
+  }))];
+  const showPractice = practiceTimes.length > 0 && Date.now() < Date.parse("2026-12-13T16:15:00-05:00");
+  const upcoming = tournaments.filter(event => Date.now() < Date.parse(event.ends));
+  return <div className="space-y-4">
+    <section className="space-y-1 rounded-lg border border-white/20 bg-white/5 p-4">
+      <h3 className="font-bold text-lime-300">Next practice</h3>
+      {showPractice ? <>
+        <p className="font-semibold">Sunday, December 13 · {practiceTimes.join(" and ")} Eastern</p>
+        <p>Weather permitting</p>
+        <p>Independence High School</p>
+        <a className="underline" href="https://www.google.com/maps/search/?api=1&amp;query=23115+Learning+Circle+Ashburn+VA+20148">23115 Learning Circle, Ashburn, VA 20148</a>
+      </> : <p>Practice time to be announced.</p>}
+    </section>
+    <details className="rounded-lg border border-white/20 p-4">
+      <summary className="cursor-pointer font-bold text-lime-300">2027 tournament schedule</summary>
+      {upcoming.length ? <ul className="mt-3 divide-y divide-white/20">
+        {upcoming.map(event => <li key={event.name} className="py-2">
+          <p className="text-sm font-semibold text-lime-300">{event.dates}</p>
+          <p className="font-semibold">{event.name}</p>
+          <p className="text-sm text-neutral-300">{event.location}</p>
+        </li>)}
+      </ul> : <p className="mt-2">No upcoming tournaments posted.</p>}
+    </details>
+  </div>;
+}
+
 const field = "rounded-lg border border-white/30 bg-black px-3 py-2";
 const button = "rounded-lg bg-lime-400 px-4 py-2 font-bold text-black";
 
@@ -345,6 +385,7 @@ export default async function FamilyAccess({ searchParams }: {
           return <section key={row.id} className="space-y-3 rounded-xl border border-white/20 p-4">
             <h2 className="text-xl font-bold">{row.name}</h2>
             <p>{row.teams.join(" · ")}</p>
+            {!user.staff && <FamilySchedule teams={row.teams} />}
             {user.staff === false && !("danteDemo" in user) && user.email !== testEmail && <details>
               <summary className="cursor-pointer font-bold text-lime-300">Complete player profile</summary>
               <form action={savePlayerProfile} className="mt-3 grid gap-3">
