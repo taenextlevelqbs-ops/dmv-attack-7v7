@@ -19,17 +19,19 @@ export async function GET() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL, secret = process.env.SUPABASE_SECRET_KEY;
     if (!url || !secret) return respond({ error: "Server configuration unavailable" }, 503);
     const db = createAdmin(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
-    const [registrations, teams, assignments, families, athletes, coaches, staff] = await Promise.all([
-      allRows((start, end) => db.from("tryout_submissions").select("id,tryout_id,athlete_first_name,athlete_last_name,age_group,primary_position,school,status,referral_source,linked_athlete_id,linked_family_id,parent_email,parent_guardian_name,headshot_path,submitted_at").order("id").range(start, end)),
+    const [registrations, teams, assignments, families, athletes, coaches, staff, jerseys, confirmations] = await Promise.all([
+      allRows((start, end) => db.from("tryout_submissions").select("id,tryout_id,athlete_first_name,athlete_last_name,age_group,primary_position,secondary_position,date_of_birth,graduation_year,school,status,referral_source,linked_athlete_id,linked_family_id,parent_email,parent_guardian_name,headshot_path,submitted_at").order("id").range(start, end)),
       allRows((start, end) => db.from("teams").select("id,name,age_group,season,active").eq("season", "2027").eq("active", true).order("id").range(start, end)),
       allRows((start, end) => db.from("roster_assignments").select("id,team_id,tryout_submission_id,roster_status").order("id").range(start, end)),
       db.from("families").select("id", { count: "exact", head: true }),
       db.from("athletes").select("id", { count: "exact", head: true }),
       allRows((start, end) => db.from("team_coaches").select("id,team_id,coach_id").order("id").range(start, end)),
       allRows((start, end) => db.from("profiles").select("id,first_name,last_name").order("id").range(start, end)),
+      allRows((start, end) => db.from("family_jersey_choices").select("registration_id,choices,jersey_size,final_number,updated_at").order("registration_id").range(start, end)),
+      allRows((start, end) => db.from("family_registration_confirmations").select("registration_id,confirmed_email,confirmed_dob,confirmed_at").order("registration_id").range(start, end)),
     ]);
     const problems: string[] = [];
-    for (const [label, result] of [["Registrations", registrations], ["Teams", teams], ["Roster assignments", assignments], ["Families", families], ["Athlete profiles", athletes], ["Coach assignments", coaches], ["Coach names", staff]] as const) {
+    for (const [label, result] of [["Registrations", registrations], ["Teams", teams], ["Roster assignments", assignments], ["Families", families], ["Athlete profiles", athletes], ["Coach assignments", coaches], ["Coach names", staff], ["Jersey submissions", jerseys], ["Family confirmations", confirmations]] as const) {
       if (result.error) problems.push(`${label} unavailable. Retry or review setup.`);
     }
     const teamIds = new Set((teams.data || []).map(t => t.id));
@@ -46,9 +48,19 @@ export async function GET() {
         if (photo.path && photo.signedUrl && !photo.error) photoUrls.set(photo.path, photo.signedUrl);
       }
     }
+    const jerseyByRegistration = new Map((jerseys.data || []).map(row => [row.registration_id, row]));
+    const confirmationByRegistration = new Map((confirmations.data || []).map(row => [row.registration_id, row]));
     return respond({
       fetched_at: new Date().toISOString(), problems,
-      registrations: registrations.error ? null : (registrations.data || []).map(({ headshot_path, ...r }) => ({ ...r, has_headshot: Boolean(headshot_path), headshot_url: headshot_path ? photoUrls.get(headshot_path) ?? null : null })),
+      registrations: registrations.error ? null : (registrations.data || []).map(({ headshot_path, ...r }) => ({
+        ...r,
+        jersey: jerseys.error ? undefined : jerseyByRegistration.get(r.id) ?? null,
+        confirmed_at: confirmations.error ? undefined : (() => {
+          const confirmation = confirmationByRegistration.get(r.id);
+          return confirmation && confirmation.confirmed_email === r.parent_email?.trim().toLowerCase()
+            && confirmation.confirmed_dob === r.date_of_birth ? confirmation.confirmed_at : null;
+        })(),
+        has_headshot: Boolean(headshot_path), headshot_url: headshot_path ? photoUrls.get(headshot_path) ?? null : null })),
       teams: teams.error ? null : (teams.data || []).map(t => ({ ...t, coaches: coaches.error || staff.error ? null : (coaches.data || []).filter(c => c.team_id === t.id).map(c => names.get(c.coach_id) || "Name unavailable") })),
       assignments: activeAssignments,
       family_count: families.error ? null : families.count,
