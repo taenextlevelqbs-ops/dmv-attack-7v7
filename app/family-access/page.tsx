@@ -172,7 +172,10 @@ async function passwordLogin(form: FormData) {
   "use server";
   const email = String(form.get("email") || "").trim().toLowerCase();
   const password = String(form.get("password") || "");
-  if (email === testEmail && password.replaceAll("-", "") === "06011997") {
+  const demo = email === testEmail ? await db().auth.admin.getUserById("b024a892-c1b2-48d0-be53-2a4bd07ee818") : null;
+  const birthday = demo?.data.user?.app_metadata?.family_test_dob;
+  const demoPassword = typeof birthday === "string" ? birthday.slice(5).replace("-", "") + birthday.slice(0, 4) : null;
+  if (demoPassword && password.replaceAll("-", "") === demoPassword) {
     const date = new Date().toISOString().slice(0, 10);
     (await cookies()).set(demoCookie, signedDemo(date), {
       httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", maxAge: 86400,
