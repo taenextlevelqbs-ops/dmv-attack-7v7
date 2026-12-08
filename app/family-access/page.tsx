@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-const testEmail = "takwancrews+dmvparent@gmail.com";
+const testEmail = "takwnacrewsnaylor@yahoo.com";
+const sizes = ["YXS","YS","YM","YL","YXL","AS","AM","AL","AXL","A2XL","A3XL","A4XL"];
 const sampleId = "00000000-0000-4000-8000-000000000027";
 const field = "rounded-lg border border-white/30 bg-black px-3 py-2";
 const button = "rounded-lg bg-lime-400 px-4 py-2 font-bold text-black";
@@ -98,11 +99,11 @@ async function saveChoices(form: FormData) {
   if (!allowed) redirect("/family-access");
   const raw = [1, 2, 3].map((rank) => String(form.get(`choice${rank}`) || "").trim());
   const choices = raw.filter(Boolean).map(Number);
-  if (!raw[0] || !raw[1] || raw.some((n) => n && !/^\d{1,2}$/.test(n)) || new Set(choices).size !== choices.length) {
+  if (!raw[0] || !raw[1] || !raw[2] || !sizes.includes(String(form.get("size"))) || raw.some((n) => n && !/^\d{1,2}$/.test(n)) || new Set(choices).size !== choices.length) {
     redirect("/family-access?notice=invalid");
   }
   const admin = db();
-  const { error } = await admin.rpc("save_family_jersey_choices", { p_id: id, p_choices: choices });
+  const { error } = await admin.rpc("save_family_uniform", { p_id: id, p_choices: choices, p_size: String(form.get("size")) });
   redirect(error ? "/family-access?notice=locked" : "/family-access?notice=saved");
 }
 
@@ -167,7 +168,7 @@ export default async function FamilyAccess({ searchParams }: {
     ? [{ id: sampleId, name: "Sample Player", teams: ["Test team"] }] : await players(user.email);
   const teams = [...new Set(roster.flatMap((row) => row.teams))].sort();
   const { data: submissions, error } = roster.length
-    ? await db().from("family_jersey_choices").select("registration_id,choices,final_number").in("registration_id", roster.map((row) => row.id))
+    ? await db().from("family_jersey_choices").select("registration_id,choices,final_number,jersey_size").in("registration_id", roster.map((row) => row.id))
     : { data: [], error: null };
   if (error) throw new Error("Unable to load jersey choices.");
   const saved = new Map((submissions ?? []).map((row) => [row.registration_id, row]));
@@ -175,7 +176,7 @@ export default async function FamilyAccess({ searchParams }: {
     requested: "If this email is linked to an accepted player, check your inbox and spam folder for your sign-in link.",
     unavailable: "Email sign-in is temporarily unavailable.",
     expired: "This sign-in link expired or was already used. Request another link below.",
-    invalid: "Enter two or three different numbers from 0 to 99.",
+    invalid: "Choose a jersey size and three different numbers from 0 to 99.",
     locked: "Unable to save. Your coach may have finalized the number.",
     conflict: "Unable to assign that number. Check whether it is in use on one of the player’s teams.",
     saved: "Saved.",
@@ -221,6 +222,7 @@ export default async function FamilyAccess({ searchParams }: {
             </details>}
             {record?.final_number != null && <p>Assigned number {record.final_number}</p>}
             {user.staff ? <>
+              <p>Jersey size {record?.jersey_size || "Pending"}</p>
               <p>Ranked choices {record?.choices?.join(", ") || "Pending"}</p>
               {conflicts.length > 0 && <p className="text-amber-200">Shared preferences {conflicts.join(", ")}</p>}
               {record && <form action={assignNumber} className="flex flex-wrap gap-2">
@@ -231,9 +233,10 @@ export default async function FamilyAccess({ searchParams }: {
             </> : record?.final_number == null && <form action={saveChoices} className="grid gap-3">
               <input type="hidden" name="id" value={row.id} />
               {[1, 2, 3].map((rank) => <label key={rank} className="grid gap-1">
-                Choice {rank}{rank === 3 && " (optional)"}
-                <input className={field} name={`choice${rank}`} type="number" min="0" max="99" required={rank < 3} defaultValue={record?.choices?.[rank - 1]} />
+                Choice {rank}
+                <input className={field} name={`choice${rank}`} type="number" min="0" max="99" required defaultValue={record?.choices?.[rank - 1]} />
               </label>)}
+              <label className="grid gap-1">Jersey size<select className={field} name="size" required defaultValue={record?.jersey_size || ""}><option value="">Select size</option>{sizes.map(size => <option key={size} value={size}>{size.startsWith("Y") ? "Youth" : "Adult"} {size.slice(1)}</option>)}</select></label>
               <button className={button}>Save jersey choices</button>
             </form>}
           </section>;
