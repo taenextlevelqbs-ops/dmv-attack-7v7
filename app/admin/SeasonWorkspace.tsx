@@ -38,10 +38,46 @@ export default function SeasonWorkspace({ name, owner, directory = false }: { na
     const timer = window.setInterval(() => { void load(); }, 45 * 60 * 1000);
     return () => window.clearInterval(timer);
   }, [load]);
-  const filtered = useMemo(() => (data?.registrations || []).filter(r => {
-    const haystack = [r.athlete_first_name,r.athlete_last_name,r.tryout_id,r.id,r.parent_email,r.parent_guardian_name,r.linked_family_id,r.linked_athlete_id,r.school].join(" ").toLowerCase();
-    return (!submittedOnly || Boolean(r.jersey?.choices.length === 3 && r.jersey.jersey_size)) && (!search.trim() || haystack.includes(search.trim().toLowerCase())) && (!division || r.age_group === division) && (!status || r.status === status) && (!path || (path === "invited" ? r.referral_source === "Direct Invitation" : r.referral_source !== "Direct Invitation"));
-  }), [data,search,division,status,path,submittedOnly]);
+  const [team, setTeam] = useState("");
+  const [position, setPosition] = useState("");
+  const [sort, setSort] = useState("name");
+  const rosterByRegistration = useMemo(() => {
+    const teams = new Map(data?.teams?.map(row => [row.id, row.name]));
+    const roster = new Map<string, string[]>();
+    for (const assignment of data?.assignments ?? []) {
+      const name = teams.get(assignment.team_id);
+      if (!name || !["ACCEPTED", "ACTIVE"].includes(assignment.roster_status)) continue;
+      const names = roster.get(assignment.tryout_submission_id) ?? [];
+      if (!names.includes(name)) names.push(name);
+      roster.set(assignment.tryout_submission_id, names);
+    }
+    return roster;
+  }, [data]);
+  const positions = useMemo(() => [...new Set((data?.registrations ?? [])
+    .flatMap(row => [row.primary_position, row.secondary_position])
+    .flatMap(value => value?.trim() ? [value.trim()] : []))].sort(), [data]);
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    const rows = (data?.registrations ?? []).filter(r => {
+      const haystack = [r.athlete_first_name, r.athlete_last_name, r.tryout_id, r.id, r.parent_email, r.parent_guardian_name, r.linked_family_id, r.linked_athlete_id, r.school].join(" ").toLowerCase();
+      return (!submittedOnly || Boolean(r.jersey?.choices.length === 3 && r.jersey.jersey_size))
+        && (!term || haystack.includes(term))
+        && (!division || r.age_group === division)
+        && (!team || rosterByRegistration.get(r.id)?.includes(team))
+        && (!position || [r.primary_position?.trim(), r.secondary_position?.trim()].includes(position))
+        && (!status || r.status === status)
+        && (!path || (path === "invited" ? r.referral_source === "Direct Invitation" : r.referral_source !== "Direct Invitation"));
+    });
+    if (!directory) return rows;
+    return rows.sort((a, b) => {
+      const byName = a.athlete_last_name.localeCompare(b.athlete_last_name) || a.athlete_first_name.localeCompare(b.athlete_first_name);
+      if (sort === "position") return (a.primary_position || "ZZ").localeCompare(b.primary_position || "ZZ")
+        || (a.secondary_position || "ZZ").localeCompare(b.secondary_position || "ZZ") || byName;
+      if (sort === "division") return (parseInt(a.age_group, 10) - parseInt(b.age_group, 10)) || byName;
+      if (sort === "jersey") return (b.jersey?.updated_at ?? "").localeCompare(a.jersey?.updated_at ?? "") || byName;
+      return byName;
+    });
+  }, [data, directory, search, division, team, position, status, path, submittedOnly, sort, rosterByRegistration]);
   const accepted = data?.assignments ? new Set(data.assignments.filter(a=>a.roster_status==="ACCEPTED").map(a=>a.tryout_submission_id)).size : null;
   const actions = [
     ["Athlete directory", "All registration paths, headshots and linked profiles", "/admin/athletes"],
@@ -76,15 +112,29 @@ export default function SeasonWorkspace({ name, owner, directory = false }: { na
       <section className="mt-8" aria-labelledby="directory"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 id="directory" className="text-xl font-black">Find an athlete</h2><Link className={button} href="/admin/tryouts">Open review tools</Link></div><div className={panel}>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><input className="min-h-12 rounded-xl border border-white/20 bg-black px-4 text-sm" aria-label="Search all athletes" placeholder="Name, registration ID, family, email…" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Age group" className={button+" bg-black"} value={division} onChange={e=>setDivision(e.target.value)}><option value="">All divisions</option>{["10U","12U","14U","15U","18U"].map(d=><option key={d}>{d}</option>)}</select><select aria-label="Registration status" className={button+" bg-black"} value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{["REGISTERED","CHECKED_IN","EVALUATING","CALLBACK","OFFERED","ACCEPTED","DECLINED","PASS"].map(s=><option key={s}>{s}</option>)}</select><select aria-label="Entry path" className={button+" bg-black"} value={path} onChange={e=>setPath(e.target.value)}><option value="">All entry paths</option><option value="invited">Direct invitation / guaranteed-play</option><option value="other">Other / entry path not recorded</option></select></div>
         <p className="mt-4 text-xs text-white/55">Tryout and walk-up records share the same database. Original source labels are shown as recorded; an unknown entry path is never guessed.</p>
+        {directory && <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <select aria-label="Team" className={button+" bg-black"} value={team} onChange={e=>setTeam(e.target.value)}>
+            <option value="">All teams</option>
+            {[...new Set(data?.teams?.map(row => row.name))].sort((a,b)=>a.localeCompare(b, undefined, { numeric:true })).map(name=><option key={name}>{name}</option>)}
+          </select>
+          <select aria-label="Position" className={button+" bg-black"} value={position} onChange={e=>setPosition(e.target.value)}>
+            <option value="">All positions</option>
+            {positions.map(name=><option key={name}>{name}</option>)}
+          </select>
+          <select aria-label="Sort athletes" className={button+" bg-black"} value={sort} onChange={e=>setSort(e.target.value)}>
+            <option value="name">Sort by last name</option><option value="division">Sort by division</option>
+            <option value="position">Sort by primary position</option><option value="jersey">Sort by latest jersey save</option>
+          </select>
+        </div>}
         {directory && <label className="mt-4 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={submittedOnly} onChange={event => setSubmittedOnly(event.target.checked)} />
           Show completed jersey submissions only
         </label>}
         {loading ? <p className="py-10 text-center text-sm" role="status">Loading existing athlete records…</p> : !data?.registrations ? <p className="py-10 text-center text-sm text-amber-200">Registration data unavailable. Refresh to retry.</p> : <><p className="my-4 text-xs text-white/60" aria-live="polite">{filtered.length} matching registrations</p><div className="grid gap-3 lg:grid-cols-2">{(directory?filtered:filtered.slice(0,6)).map(r=><article key={r.id} className="overflow-hidden rounded-xl border border-white/15 p-4">
-          <Link href={`/admin/tryouts?registration=${encodeURIComponent(r.id)}`} className="mb-4 flex h-64 items-center justify-center overflow-hidden rounded-xl bg-white/5" aria-label={`View photo and registration for ${r.athlete_first_name} ${r.athlete_last_name}`}>
-            {r.headshot_url ? <Image unoptimized width={640} height={640} src={r.headshot_url} alt={`${r.athlete_first_name} ${r.athlete_last_name}`} className="h-full w-full object-contain" /> : <span className="px-4 text-center text-sm text-white/55">{r.has_headshot ? "Photo unavailable — refresh records to retry" : "No photo uploaded"}</span>}
+          <Link href={`/admin/tryouts?registration=${encodeURIComponent(r.id)}`} className={`mb-3 flex items-center justify-center overflow-hidden rounded-xl bg-white/5 ${directory ? "h-16 w-16" : "h-64"}`} aria-label={`View photo and registration for ${r.athlete_first_name} ${r.athlete_last_name}`}>
+            {r.headshot_url ? <Image unoptimized width={640} height={640} src={r.headshot_url} alt={`${r.athlete_first_name} ${r.athlete_last_name}`} className={`h-full w-full ${directory ? "object-cover" : "object-contain"}`} /> : <span className="px-4 text-center text-sm text-white/55">{r.has_headshot ? "Photo unavailable — refresh records to retry" : "No photo uploaded"}</span>}
           </Link><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-black">{r.athlete_first_name} {r.athlete_last_name}</h3><p className="mt-1 break-all text-xs text-white/55">{r.tryout_id} · {r.age_group} · {r.primary_position || "Position not recorded"}</p></div><span className="rounded-full bg-lime-400/10 px-3 py-2 text-[10px] font-bold text-lime-300">{r.status}</span></div><p className="mt-3 text-xs text-white/60">Source: {r.referral_source || "Not recorded"}<br/>Family: {r.linked_family_id?"Linked":"Not linked"} · Athlete profile: {r.linked_athlete_id?"Linked":"Not linked"}<br/>Headshot: {r.has_headshot?"On file":"Not on file"}</p>{directory && <dl className="mt-3 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
-            <div><dt className="text-white/60">Teams</dt><dd>{data?.assignments?.filter(a => a.tryout_submission_id === r.id && ["ACCEPTED", "ACTIVE"].includes(a.roster_status)).map(a => data.teams?.find(t => t.id === a.team_id)?.name).filter(Boolean).join(", ") || "No team listed"}</dd></div>
+            <div><dt className="text-white/60">Teams</dt><dd>{rosterByRegistration.get(r.id)?.join(", ") || "No team listed"}</dd></div>
             <div><dt className="text-white/60">School and class year</dt><dd>{[r.school, r.graduation_year].filter(Boolean).join(" · ") || "Not on file"}</dd></div>
             <div><dt className="text-white/60">Secondary position</dt><dd>{r.secondary_position || "Not on file"}</dd></div>
             <div><dt className="text-white/60">Birthdate</dt><dd>{r.date_of_birth || "Not on file"}</dd></div>
