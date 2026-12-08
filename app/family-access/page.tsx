@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { cookies } from "next/headers";
 import { createClient as serviceClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
@@ -9,6 +9,25 @@ const testEmail = "takwancrewsnaylor@yahoo.com";
 const sizes = ["YXS","YS","YM","YL","YXL","AS","AM","AL","AXL","A2XL","A3XL","A4XL"];
 const sampleId = "00000000-0000-4000-8000-000000000027";
 const samplePlayer = { id: sampleId, name: "Coach Tae (test player)", teams: ["18U Green · Test profile"] };
+const danteEmail = "danteabsher@gmail.com";
+const dantePlayer = { ...samplePlayer, id: "00000000-0000-4000-8000-000000000028", name: "Coach Dante (test player)" };
+const danteCookie = "dmv_dante_demo";
+const danteExpires = 1796923075036;
+
+function danteLinkValid(token: string) {
+  return Date.now() < danteExpires && /^[a-f0-9]{64}$/.test(token) &&
+    createHash("sha256").update(token).digest("hex") === "d5fd179e5c5b91f5a8114bc70098d858cbd8921dc651551f35dd001b671601aa";
+}
+
+async function startDanteDemo(form: FormData) {
+  "use server";
+  if (!danteLinkValid(String(form.get("invite") || ""))) redirect("/family-access?notice=expired");
+  (await cookies()).set(danteCookie, signedDemo("dante:" + danteExpires), {
+    httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", expires: new Date(danteExpires),
+  });
+  redirect("/family-access");
+}
+
 const demoCookie = "dmv_family_demo";
 
 function signedDemo(date: string) {
@@ -92,6 +111,9 @@ async function confirmLink(form: FormData) {
 }
 
 async function identity() {
+  if (Date.now() < danteExpires && (await cookies()).get(danteCookie)?.value === signedDemo("dante:" + danteExpires)) {
+    return { email: danteEmail, staff: false, testDob: undefined, danteDemo: true };
+  }
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user?.email_confirmed_at || !user.email) {
@@ -109,7 +131,7 @@ async function saveChoices(form: FormData) {
   const user = await identity();
   if (!user || user.staff) redirect("/family-access");
   const id = String(form.get("id") || "");
-  const allowed = user.email === testEmail ? id === sampleId : (await players(user.email)).some((row) => row.id === id);
+  const allowed = "danteDemo" in user ? id === dantePlayer.id : user.email === testEmail ? id === sampleId : (await players(user.email)).some((row) => row.id === id);
   if (!allowed) redirect("/family-access");
   const raw = [1, 2, 3].map((rank) => String(form.get(`choice${rank}`) || "").trim());
   const choices = raw.filter(Boolean).map(Number);
@@ -126,7 +148,7 @@ async function assignNumber(form: FormData) {
   const user = await identity();
   if (!user?.staff) redirect("/family-access");
   const id = String(form.get("id") || "");
-  if (id === sampleId) redirect("/family-access");
+  if (id === sampleId || id === dantePlayer.id) redirect("/family-access");
   const number = String(form.get("number") || "").trim();
   if (!/^\d{1,2}$/.test(number)) redirect("/family-access?notice=invalid");
   const { error } = await db().rpc("assign_family_jersey_number", { p_id: id, p_number: Number(number) });
@@ -137,7 +159,7 @@ async function savePlayerProfile(form: FormData) {
   "use server";
   const user = await identity();
   const id = String(form.get("id") || "");
-  if (!user || user.staff || user.email === testEmail || !(await players(user.email)).some((row) => row.id === id)) {
+  if (!user || user.staff || "danteDemo" in user || user.email === testEmail || !(await players(user.email)).some((row) => row.id === id)) {
     redirect("/family-access");
   }
   const school = String(form.get("school") || "").trim();
@@ -190,7 +212,7 @@ async function passwordLogin(form: FormData) {
 async function setFamilyPassword(form: FormData) {
   "use server";
   const user = await identity();
-  if (!user || user.staff) redirect("/family-access");
+  if (!user || user.staff || "danteDemo" in user) redirect("/family-access");
   const dob = String(form.get("dob") || "");
   const password = String(form.get("password") || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || password.length < 12 || password.length > 128 || password !== form.get("confirm")) redirect("/family-access?notice=setup_error");
@@ -209,17 +231,22 @@ async function setFamilyPassword(form: FormData) {
 
 async function signOut() {
   "use server";
+  const jar = await cookies();
+  if (jar.has(danteCookie)) {
+    jar.set(danteCookie, "", { path: "/family-access", maxAge: 0 });
+    redirect("/family-access");
+  }
   (await cookies()).set(demoCookie, "", { path: "/family-access", maxAge: 0 });
   await (await createClient()).auth.signOut();
   redirect("/family-access");
 }
 
 export default async function FamilyAccess({ searchParams }: {
-  searchParams: Promise<{ token?: string; notice?: string; team?: string }>;
+  searchParams: Promise<{ token?: string; invite?: string; notice?: string; team?: string }>;
 }) {
-  const { token, notice, team } = await searchParams;
-  const user = token ? null : await identity();
-  const roster = !user ? [] : user.staff ? [...await players(), samplePlayer] : user.email === testEmail
+  const { token, invite, notice, team } = await searchParams;
+  const user = token || invite ? null : await identity();
+  const roster = !user ? [] : user.staff ? [...await players(), samplePlayer, dantePlayer] : "danteDemo" in user ? [dantePlayer] : user.email === testEmail
     ? [samplePlayer] : await players(user.email);
   const teams = [...new Set(roster.flatMap((row) => row.teams))].sort();
   const { data: submissions, error } = roster.length
@@ -247,7 +274,10 @@ export default async function FamilyAccess({ searchParams }: {
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-3xl font-black">{user?.staff ? "Jersey Number Requests" : "DMV Attack Family Portal"}</h1>
       {notice && notices[notice] && <p role="status">{notices[notice]}</p>}
-      {token ? <form action={confirmLink}>
+      {invite ? danteLinkValid(invite) ? <form action={startDanteDemo}>
+        <input type="hidden" name="invite" value={invite} />
+        <button className={button}>Open 18U jersey test</button>
+      </form> : <p>This jersey test link has expired.</p> : token ? <form action={confirmLink}>
         <input type="hidden" name="token" value={token} />
         <button className={button}>Continue to sign in</button>
       </form> : !user ? <><form action={passwordLogin} className="grid gap-3">
@@ -259,7 +289,7 @@ export default async function FamilyAccess({ searchParams }: {
         <button className={button}>Email me a setup link</button>
       </form></details></> : <>
         <form action={signOut}><button className="underline">Sign out</button></form>
-        {!user.staff && roster.length > 0 && <details open={notice === "setup" || notice === "setup_error"}>
+        {!user.staff && !("danteDemo" in user) && roster.length > 0 && <details open={notice === "setup" || notice === "setup_error"}>
           <summary>Set your family password</summary>
           <form action={setFamilyPassword} className="grid gap-3">
             <label>Athlete’s birthday<input className={field+" block w-full"} type="date" name="dob" required /></label>
@@ -282,7 +312,7 @@ export default async function FamilyAccess({ searchParams }: {
           return <section key={row.id} className="space-y-3 rounded-xl border border-white/20 p-4">
             <h2 className="text-xl font-bold">{row.name}</h2>
             <p>{row.teams.join(" · ")}</p>
-            {user.staff === false && user.email !== testEmail && <details>
+            {user.staff === false && !("danteDemo" in user) && user.email !== testEmail && <details>
               <summary className="cursor-pointer font-bold text-lime-300">Complete player profile</summary>
               <form action={savePlayerProfile} className="mt-3 grid gap-3">
                 <input type="hidden" name="id" value={row.id} />
@@ -297,7 +327,7 @@ export default async function FamilyAccess({ searchParams }: {
               <p>Jersey size {record?.jersey_size || "Pending"}</p>
               <p>Ranked choices {record?.choices?.join(", ") || "Pending"}</p>
               {conflicts.length > 0 && <p className="text-amber-200">Shared preferences {conflicts.join(", ")}</p>}
-              {record && row.id !== sampleId && <form action={assignNumber} className="flex flex-wrap gap-2">
+              {record && row.id !== sampleId && row.id !== dantePlayer.id && <form action={assignNumber} className="flex flex-wrap gap-2">
                 <input type="hidden" name="id" value={row.id} />
                 <input className={field} name="number" type="number" min="0" max="99" required aria-label="Final jersey number" />
                 <button className={button}>Assign number</button>
