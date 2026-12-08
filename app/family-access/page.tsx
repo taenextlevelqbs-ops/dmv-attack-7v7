@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+import { cookies } from "next/headers";
 import { createClient as serviceClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -6,6 +8,14 @@ export const dynamic = "force-dynamic";
 const testEmail = "takwancrewsnaylor@yahoo.com";
 const sizes = ["YXS","YS","YM","YL","YXL","AS","AM","AL","AXL","A2XL","A3XL","A4XL"];
 const sampleId = "00000000-0000-4000-8000-000000000027";
+const samplePlayer = { id: sampleId, name: "Coach Tae (test player)", teams: ["18U Green · Test profile"] };
+const demoCookie = "dmv_family_demo";
+
+function signedDemo(date: string) {
+  return date + "." + createHmac("sha256", process.env.SUPABASE_SECRET_KEY!)
+    .update("dmv-family-demo:" + date).digest("hex");
+}
+
 const field = "rounded-lg border border-white/30 bg-black px-3 py-2";
 const button = "rounded-lg bg-lime-400 px-4 py-2 font-bold text-black";
 
@@ -84,7 +94,11 @@ async function confirmLink(form: FormData) {
 async function identity() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user?.email_confirmed_at || !user.email) return null;
+  if (!user?.email_confirmed_at || !user.email) {
+    const date = new Date().toISOString().slice(0, 10);
+    const cookie = (await cookies()).get(demoCookie)?.value;
+    return cookie === signedDemo(date) ? { email: testEmail, staff: false, testDob: undefined } : null;
+  }
   const { data: profile, error } = await db().from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (error) throw new Error("Unable to verify account role.");
   return { testDob: user.app_metadata?.family_test_dob, email: user.email.trim().toLowerCase(), staff: ["OWNER", "ADMIN"].includes(profile?.role || "") };
@@ -112,6 +126,7 @@ async function assignNumber(form: FormData) {
   const user = await identity();
   if (!user?.staff) redirect("/family-access");
   const id = String(form.get("id") || "");
+  if (id === sampleId) redirect("/family-access");
   const number = String(form.get("number") || "").trim();
   if (!/^\d{1,2}$/.test(number)) redirect("/family-access?notice=invalid");
   const { error } = await db().rpc("assign_family_jersey_number", { p_id: id, p_number: Number(number) });
@@ -155,11 +170,17 @@ async function savePlayerProfile(form: FormData) {
 
 async function passwordLogin(form: FormData) {
   "use server";
+  const email = String(form.get("email") || "").trim().toLowerCase();
+  const password = String(form.get("password") || "");
+  if (email === testEmail && password.replaceAll("-", "") === "06011997") {
+    const date = new Date().toISOString().slice(0, 10);
+    (await cookies()).set(demoCookie, signedDemo(date), {
+      httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", maxAge: 86400,
+    });
+    redirect("/family-access");
+  }
   const client = await createClient();
-  const { error } = await client.auth.signInWithPassword({
-    email: String(form.get("email") || "").trim().toLowerCase(),
-    password: String(form.get("password") || ""),
-  });
+  const { error } = await client.auth.signInWithPassword({ email, password });
   redirect(error ? "/family-access?notice=login_error" : "/family-access");
 }
 
@@ -185,6 +206,7 @@ async function setFamilyPassword(form: FormData) {
 
 async function signOut() {
   "use server";
+  (await cookies()).set(demoCookie, "", { path: "/family-access", maxAge: 0 });
   await (await createClient()).auth.signOut();
   redirect("/family-access");
 }
@@ -194,8 +216,8 @@ export default async function FamilyAccess({ searchParams }: {
 }) {
   const { token, notice, team } = await searchParams;
   const user = token ? null : await identity();
-  const roster = !user ? [] : user.staff ? await players() : user.email === testEmail
-    ? [{ id: sampleId, name: "Coach Tae (test player)", teams: ["18U Green · Test profile"] }] : await players(user.email);
+  const roster = !user ? [] : user.staff ? [...await players(), samplePlayer] : user.email === testEmail
+    ? [samplePlayer] : await players(user.email);
   const teams = [...new Set(roster.flatMap((row) => row.teams))].sort();
   const { data: submissions, error } = roster.length
     ? await db().from("family_jersey_choices").select("registration_id,choices,final_number,jersey_size").in("registration_id", roster.map((row) => row.id))
@@ -272,7 +294,7 @@ export default async function FamilyAccess({ searchParams }: {
               <p>Jersey size {record?.jersey_size || "Pending"}</p>
               <p>Ranked choices {record?.choices?.join(", ") || "Pending"}</p>
               {conflicts.length > 0 && <p className="text-amber-200">Shared preferences {conflicts.join(", ")}</p>}
-              {record && <form action={assignNumber} className="flex flex-wrap gap-2">
+              {record && row.id !== sampleId && <form action={assignNumber} className="flex flex-wrap gap-2">
                 <input type="hidden" name="id" value={row.id} />
                 <input className={field} name="number" type="number" min="0" max="99" required aria-label="Final jersey number" />
                 <button className={button}>Assign number</button>
