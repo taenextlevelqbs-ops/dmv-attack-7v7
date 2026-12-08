@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const testEmail = "takwancrewsnaylor@yahoo.com";
 const sizes = ["YXS","YS","YM","YL","YXL","AS","AM","AL","AXL","A2XL","A3XL","A4XL"];
 const sampleId = "00000000-0000-4000-8000-000000000027";
-const samplePlayer = { id: sampleId, name: "Coach Tae (test player)", teams: ["18U Green · Test profile"] };
+const samplePlayer = { id: sampleId, name: "Coach Tae (test player)", dob: null, email: "", teams: ["18U Green · Test profile"] };
 const danteEmail = "danteabsher3@gmail.com";
 const dantePlayer = { ...samplePlayer, id: "00000000-0000-4000-8000-000000000028", name: "Coach Dante (test player)" };
 const danteCookie = "dmv_dante_demo";
@@ -114,11 +114,13 @@ async function players(email?: string) {
   const ids = [...new Set(assignments.map((row) => row.tryout_submission_id))];
   if (!ids.length) return [];
   const { data, error: lookupError } = await admin.from("tryout_submissions")
-    .select("id,athlete_first_name,athlete_last_name,parent_email").in("id", ids);
+    .select("id,athlete_first_name,athlete_last_name,parent_email,date_of_birth").in("id", ids);
   if (lookupError) throw new Error("Unable to load player records.");
   return data.filter((row) => !email || row.parent_email?.trim().toLowerCase() === email)
     .map((row) => ({
       id: row.id,
+      dob: row.date_of_birth,
+      email: row.parent_email?.trim().toLowerCase() || "",
       name: [row.athlete_first_name, row.athlete_last_name].join(" "),
       teams: assignments.filter((entry) => entry.tryout_submission_id === row.id).flatMap((entry) =>
         (Array.isArray(entry.teams) ? entry.teams : [entry.teams]).map((team) => team.name)),
@@ -191,6 +193,20 @@ async function identity() {
   const { data: profile, error } = await db().from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (error) throw new Error("Unable to verify account role.");
   return { testDob: user.app_metadata?.family_test_dob, email: user.email.trim().toLowerCase(), staff: ["OWNER", "ADMIN"].includes(profile?.role || "") };
+}
+
+async function confirmRegistration(form: FormData) {
+  "use server";
+  const user = await identity();
+  if (!user || user.staff || "danteDemo" in user || user.email === testEmail) redirect("/family-access");
+  const id = String(form.get("id") || "");
+  const row = (await players(user.email)).find(player => player.id === id);
+  if (!row?.dob || row.dob !== form.get("dob")) redirect("/family-access?notice=registration_changed");
+  const { error } = await db().from("family_registration_confirmations").upsert({
+    registration_id: id, confirmed_email: user.email, confirmed_dob: row.dob,
+    confirmed_at: new Date().toISOString(),
+  });
+  redirect(error ? "/family-access?notice=registration_error" : "/family-access?notice=registration_confirmed");
 }
 
 async function saveChoices(form: FormData) {
@@ -321,6 +337,12 @@ export default async function FamilyAccess({ searchParams }: {
     ? await db().from("family_jersey_choices").select("registration_id,choices,final_number,jersey_size").in("registration_id", roster.map((row) => row.id))
     : { data: [], error: null };
   if (error) throw new Error("Unable to load jersey choices.");
+  const { data: confirmations, error: confirmationError } = roster.length
+    ? await db().from("family_registration_confirmations").select("registration_id,confirmed_email,confirmed_dob")
+      .in("registration_id", roster.map(row => row.id))
+    : { data: [], error: null };
+  if (confirmationError) throw new Error("Unable to load registration confirmations.");
+  const confirmed = new Map((confirmations ?? []).map(row => [row.registration_id, row]));
   const saved = new Map((submissions ?? []).map((row) => [row.registration_id, row]));
   const notices: Record<string, string> = {
     setup: "Your email is verified. Set a password below for future visits.",
@@ -328,6 +350,9 @@ export default async function FamilyAccess({ searchParams }: {
     password_saved: "Password saved. Your player profile is below.",
     login_error: "Sign-in failed. Check your email and password, or use the setup link below.",
     dante_password: "Check your email, birthdate, and matching passwords of at least 12 characters.",
+    registration_confirmed: "Registration email and birthdate confirmed.",
+    registration_changed: "The birthdate did not match the current registration. Review the details and try again.",
+    registration_error: "Unable to save your confirmation. Please try again.",
     requested: "If your information is eligible, check your inbox and spam folder for a setup link.",
     unavailable: "Email sign-in is temporarily unavailable.",
     expired: "This sign-in link expired or was already used. Request another link below.",
@@ -379,12 +404,28 @@ export default async function FamilyAccess({ searchParams }: {
         {!roster.length && <p>No accepted players are linked to this email. Contact dmvattack@gmail.com for help.</p>}
         {roster.filter((row) => !user.staff || !team || row.teams.includes(team)).map((row) => {
           const record = saved.get(row.id);
+          const confirmation = confirmed.get(row.id);
+          const isConfirmed = Boolean(confirmation && confirmation.confirmed_email === row.email && confirmation.confirmed_dob === row.dob);
           const conflicts = user.staff ? (record?.choices ?? []).filter((number: number) => roster.some((other) =>
             other.id !== row.id && other.teams.some((name) => row.teams.includes(name)) &&
             (saved.get(other.id)?.choices?.includes(number) || saved.get(other.id)?.final_number === number))) : [];
           return <section key={row.id} className="space-y-3 rounded-xl border border-white/20 p-4">
             <h2 className="text-xl font-bold">{row.name}</h2>
             <p>{row.teams.join(" · ")}</p>
+            {row.id !== sampleId && row.id !== dantePlayer.id && <section className="space-y-2 rounded-lg border border-white/20 p-4">
+              <h3 className="font-bold text-lime-300">Registration confirmation</h3>
+              <p>{isConfirmed ? "Confirmed by family" : row.dob ? "Awaiting family confirmation" : "Birthdate missing"}</p>
+              <p>Registration email {row.email || "Missing"}</p>
+              <p>Athlete’s birthdate {row.dob ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(row.dob)) : "Missing"}</p>
+              {!user.staff && <>
+                {!isConfirmed && row.dob && <form action={confirmRegistration}>
+                  <input type="hidden" name="id" value={row.id} />
+                  <input type="hidden" name="dob" value={row.dob} />
+                  <button className={button}>Confirm email and birthdate</button>
+                </form>}
+                <a className="underline" href="mailto:dmvattack@gmail.com?subject=DMV%20Attack%20registration%20correction">Request a correction</a>
+              </>}
+            </section>}
             {!user.staff && <FamilySchedule teams={row.teams} />}
             {user.staff === false && !("danteDemo" in user) && user.email !== testEmail && <details>
               <summary className="cursor-pointer font-bold text-lime-300">Complete player profile</summary>
