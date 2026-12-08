@@ -9,7 +9,7 @@ const testEmail = "takwancrewsnaylor@yahoo.com";
 const sizes = ["YXS","YS","YM","YL","YXL","AS","AM","AL","AXL","A2XL","A3XL","A4XL"];
 const sampleId = "00000000-0000-4000-8000-000000000027";
 const samplePlayer = { id: sampleId, name: "Coach Tae (test player)", teams: ["18U Green · Test profile"] };
-const danteEmail = "danteabsher@gmail.com";
+const danteEmail = "danteabsher3@gmail.com";
 const dantePlayer = { ...samplePlayer, id: "00000000-0000-4000-8000-000000000028", name: "Coach Dante (test player)" };
 const danteCookie = "dmv_dante_demo";
 const danteExpires = 1796923075036;
@@ -21,7 +21,15 @@ function danteLinkValid(token: string) {
 
 async function startDanteDemo(form: FormData) {
   "use server";
-  if (!danteLinkValid(String(form.get("invite") || ""))) redirect("/family-access?notice=expired");
+  const invite = String(form.get("invite") || "");
+  if (!danteLinkValid(invite)) redirect("/family-access?notice=expired");
+  const { data } = await db().auth.admin.getUserById("34a18803-04e6-4c0d-a0c5-ca217a4d574c");
+  const birthday = data.user?.app_metadata?.family_jersey_demo_dob;
+  const expected = typeof birthday === "string" ? birthday.slice(5).replace("-", "") + birthday.slice(0, 4) : null;
+  const password = String(form.get("demoPassword") || "").trim().replaceAll("-", "");
+  if (data.user?.email !== danteEmail || !expected || password !== expected) {
+    redirect("/family-access?invite=" + invite + "&notice=dante_password");
+  }
   (await cookies()).set(danteCookie, signedDemo("dante:" + danteExpires), {
     httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", expires: new Date(danteExpires),
   });
@@ -259,6 +267,7 @@ export default async function FamilyAccess({ searchParams }: {
     setup_error: "Check the birthday, enter matching passwords of 12–128 characters, and try again.",
     password_saved: "Password saved. Your player profile is below.",
     login_error: "Sign-in failed. Check your email and password, or use the setup link below.",
+    dante_password: "The test password did not match. Enter the birthday in MMDDYYYY format.",
     requested: "If this email is linked to an accepted player, check your inbox and spam folder for your sign-in link.",
     unavailable: "Email sign-in is temporarily unavailable.",
     expired: "This sign-in link expired or was already used. Request another link below.",
@@ -276,6 +285,7 @@ export default async function FamilyAccess({ searchParams }: {
       {notice && notices[notice] && <p role="status">{notices[notice]}</p>}
       {invite ? danteLinkValid(invite) ? <form action={startDanteDemo}>
         <input type="hidden" name="invite" value={invite} />
+        <label className="grid gap-2">Test password<input className={field} name="demoPassword" type="password" inputMode="numeric" autoComplete="off" required /></label>
         <button className={button}>Open 18U jersey test</button>
       </form> : <p>This jersey test link has expired.</p> : token ? <form action={confirmLink}>
         <input type="hidden" name="token" value={token} />
