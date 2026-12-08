@@ -165,7 +165,7 @@ export default async function FamilyAccess({ searchParams }: {
   const { token, notice, team } = await searchParams;
   const user = token ? null : await identity();
   const roster = !user ? [] : user.staff ? await players() : user.email === testEmail
-    ? [{ id: sampleId, name: "Sample Player", teams: ["Test team"] }] : await players(user.email);
+    ? [{ id: sampleId, name: "Coach Tae (test player)", teams: ["18U Green · Test profile"] }] : await players(user.email);
   const teams = [...new Set(roster.flatMap((row) => row.teams))].sort();
   const { data: submissions, error } = roster.length
     ? await db().from("family_jersey_choices").select("registration_id,choices,final_number,jersey_size").in("registration_id", roster.map((row) => row.id))
