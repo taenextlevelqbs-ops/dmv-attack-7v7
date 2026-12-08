@@ -80,9 +80,15 @@ async function requestLink(form: FormData) {
   if (!key) redirect("/family-access?notice=unavailable");
   if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     try {
-      const eligible = email === testEmail || (await players(email)).length > 0;
+      const dob = String(form.get("dob") || "");
+      const admin = db();
+      const ids = (await players(email)).map(row => row.id);
+      const { data: matches, error: birthdayError } = ids.length && /^\d{4}-\d{2}-\d{2}$/.test(dob)
+        ? await admin.from("tryout_submissions").select("id").in("id", ids).eq("date_of_birth", dob).limit(1)
+        : { data: [], error: null };
+      if (birthdayError) throw new Error("Unable to verify birthday");
+      const eligible = email === testEmail || Boolean(matches?.length);
       if (eligible) {
-        const admin = db();
         const { error } = await admin.from("family_link_requests").insert({
           email, bucket: Math.floor(Date.now() / 900000),
         });
@@ -221,18 +227,11 @@ async function setFamilyPassword(form: FormData) {
   "use server";
   const user = await identity();
   if (!user || user.staff || "danteDemo" in user) redirect("/family-access");
-  const dob = String(form.get("dob") || "");
   const password = String(form.get("password") || "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || password.length < 12 || password.length > 128 || password !== form.get("confirm")) redirect("/family-access?notice=setup_error");
-  let matches = user.email === testEmail && user.testDob === dob;
-  if (user.email !== testEmail) {
-    const ids = (await players(user.email)).map(row => row.id);
-    if (ids.length) {
-      const { data } = await db().from("tryout_submissions").select("id").in("id", ids).eq("date_of_birth", dob).limit(1);
-      matches = Boolean(data?.length);
-    }
+  if (password.length < 12 || password.length > 128 || password !== form.get("confirm")) {
+    redirect("/family-access?notice=setup_error");
   }
-  if (!matches) redirect("/family-access?notice=setup_error");
+  if (user.email !== testEmail && !(await players(user.email)).length) redirect("/family-access");
   const { error } = await (await createClient()).auth.updateUser({ password });
   redirect(error ? "/family-access?notice=setup_error" : "/family-access?notice=password_saved");
 }
@@ -264,11 +263,11 @@ export default async function FamilyAccess({ searchParams }: {
   const saved = new Map((submissions ?? []).map((row) => [row.registration_id, row]));
   const notices: Record<string, string> = {
     setup: "Your email is verified. Set a password below for future visits.",
-    setup_error: "Check the birthday, enter matching passwords of 12–128 characters, and try again.",
+    setup_error: "Enter matching passwords of 12–128 characters and try again.",
     password_saved: "Password saved. Your player profile is below.",
     login_error: "Sign-in failed. Check your email and password, or use the setup link below.",
     dante_password: "The test password did not match. Enter the birthday in MMDDYYYY format.",
-    requested: "If this email is linked to an accepted player, check your inbox and spam folder for your sign-in link.",
+    requested: "If the email and birthday match an accepted player, check your inbox and spam folder for a setup link.",
     unavailable: "Email sign-in is temporarily unavailable.",
     expired: "This sign-in link expired or was already used. Request another link below.",
     invalid: "Choose a jersey size and three different numbers from 0 to 99.",
@@ -294,15 +293,15 @@ export default async function FamilyAccess({ searchParams }: {
         <label>Registration email<input className={field+" block w-full"} name="email" type="email" autoComplete="username" required /></label>
         <label>Password<input className={field+" block w-full"} name="password" type="password" autoComplete="current-password" required /></label>
         <button className={button}>Sign in</button>
-      </form><details open={notice === "requested" || notice === "login_error"}><summary>First visit or forgot your password?</summary><form action={requestLink} className="grid gap-3">
+      </form><details open={notice !== "expired"}><summary>First visit or forgot your password?</summary><form action={requestLink} className="grid gap-3">
         <label className="grid gap-2">Registration email<input className={field} type="email" name="email" required maxLength={254} autoComplete="email" /></label>
+        <label className="grid gap-2">Athlete’s date of birth<input className={field} type="date" name="dob" required /></label>
         <button className={button}>Email me a setup link</button>
       </form></details></> : <>
         <form action={signOut}><button className="underline">Sign out</button></form>
         {!user.staff && !("danteDemo" in user) && roster.length > 0 && <details open={notice === "setup" || notice === "setup_error"}>
           <summary>Set your family password</summary>
           <form action={setFamilyPassword} className="grid gap-3">
-            <label>Athlete’s birthday<input className={field+" block w-full"} type="date" name="dob" required /></label>
             <label>New password (12 characters minimum)<input className={field+" block w-full"} type="password" autoComplete="new-password" name="password" minLength={12} maxLength={128} required /></label>
             <label>Confirm password<input className={field+" block w-full"} type="password" autoComplete="new-password" name="confirm" required /></label>
             <button className={button}>Save password</button>
