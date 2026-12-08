@@ -226,7 +226,7 @@ async function saveChoices(form: FormData) {
   }
   const admin = db();
   const { error } = await admin.rpc("save_family_uniform", { p_id: id, p_choices: choices, p_size: String(form.get("size")) });
-  redirect(error ? "/family-access?notice=locked" : "/family-access?notice=saved");
+  redirect(error ? "/family-access?notice=locked#jersey-" + id : "/family-access?notice=jersey_saved#jersey-" + id);
 }
 
 async function assignNumber(form: FormData) {
@@ -368,6 +368,7 @@ export default async function FamilyAccess({ searchParams }: {
     locked: "Unable to save. Your coach may have finalized the number.",
     conflict: "Unable to assign that number. Check whether it is in use on one of the player’s teams.",
     saved: "Saved.",
+    jersey_saved: "Jersey choices and size saved.",
     profile_saved: "Player details and roster photo saved.",
     profile_error: "Unable to save the player profile. Please try again.",
     profile_input: "Enter the school and position, and choose a JPG, PNG, or WebP photo up to 750 KB.",
@@ -447,6 +448,10 @@ export default async function FamilyAccess({ searchParams }: {
                 <button className={button}>Save player profile</button>
               </form>
             </details>}
+            {!user.staff && <div id={"jersey-" + row.id} className="scroll-mt-24">
+              {record?.choices?.length === 3 && record.jersey_size && <p role="status" className="rounded-lg border border-lime-400/40 bg-lime-400/10 p-3 text-sm text-lime-200">Jersey choices saved. Your coaches can see your ranked numbers and size.</p>}
+              {notice === "locked" && <p role="alert" className="mt-2 text-sm text-amber-200">{notices.locked}</p>}
+            </div>}
             {record?.final_number != null && <p>Assigned number {record.final_number}</p>}
             {user.staff ? <>
               <p>Jersey size {record?.jersey_size || "Pending"}</p>
