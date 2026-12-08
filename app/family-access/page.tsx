@@ -84,7 +84,7 @@ async function requestLink(form: FormData) {
       const admin = db();
       const ids = (await players(email)).map(row => row.id);
       const { data: matches, error: birthdayError } = ids.length && /^\d{4}-\d{2}-\d{2}$/.test(dob)
-        ? await admin.from("tryout_submissions").select("id").in("id", ids).eq("date_of_birth", dob).limit(1)
+        ? await admin.from("tryout_submissions").select("id").in("id", ids).or(`date_of_birth.eq.${dob},date_of_birth.is.null`).limit(1)
         : { data: [], error: null };
       if (birthdayError) throw new Error("Unable to verify birthday");
       const eligible = email === testEmail || Boolean(matches?.length);
@@ -267,7 +267,7 @@ export default async function FamilyAccess({ searchParams }: {
     password_saved: "Password saved. Your player profile is below.",
     login_error: "Sign-in failed. Check your email and password, or use the setup link below.",
     dante_password: "The test password did not match. Enter the birthday in MMDDYYYY format.",
-    requested: "If the email and birthday match an accepted player, check your inbox and spam folder for a setup link.",
+    requested: "If your information is eligible, check your inbox and spam folder for a setup link.",
     unavailable: "Email sign-in is temporarily unavailable.",
     expired: "This sign-in link expired or was already used. Request another link below.",
     invalid: "Choose a jersey size and three different numbers from 0 to 99.",
