@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-const testEmail = "takwnacrewsnaylor@yahoo.com";
+const testEmail = "takwancrewsnaylor@yahoo.com";
 const sizes = ["YXS","YS","YM","YL","YXL","AS","AM","AL","AXL","A2XL","A3XL","A4XL"];
 const sampleId = "00000000-0000-4000-8000-000000000027";
 const field = "rounded-lg border border-white/30 bg-black px-3 py-2";
