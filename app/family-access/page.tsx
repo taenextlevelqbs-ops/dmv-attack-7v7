@@ -380,11 +380,11 @@ export default async function FamilyAccess({ searchParams }: {
         <button className={button}>Continue to sign in</button>
       </form> : !user ? <><form action={passwordLogin} className="grid gap-3">
         <label>Registration email<input className={field+" block w-full"} name="email" type="email" autoComplete="username" required /></label>
-        <label>Password<input className={field+" block w-full"} name="password" type="password" autoComplete="current-password" required /></label>
+        <label>Password you created<input className={field+" block w-full"} name="password" type="password" autoComplete="current-password" required /></label>
         <button className={button}>Sign in</button>
       </form><details open={notice === "requested" || notice === "unavailable"}><summary>First visit or forgot your password?</summary><form action={requestLink} className="grid gap-3">
         <label className="grid gap-2">Registration email<input className={field} type="email" name="email" required maxLength={254} autoComplete="email" /></label>
-        <label className="grid gap-2">Athlete’s date of birth<input className={field} type="date" name="dob" required /></label>
+        <label className="grid gap-2">Athlete’s date of birth from the tryout registration form<input className={field} type="date" name="dob" required /></label>
         <button className={button}>Email me a setup link</button>
       </form></details></> : <>
         <form action={signOut}><button className="underline">Sign out</button></form>
