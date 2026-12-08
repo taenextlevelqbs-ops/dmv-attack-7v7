@@ -68,7 +68,7 @@ const tournaments = [
 function FamilySchedule({ teams }: { teams: string[] }) {
   const practiceTimes = [...new Set(teams.flatMap(name => {
     if (/^(12U|14U)\b/i.test(name)) return ["2:00–3:00 p.m."];
-    if (/^15U\b/i.test(name)) return ["3:00–4:15 p.m."];
+    if (/^(15U|18U)\b/i.test(name)) return ["3:00–4:15 p.m."];
     return [];
   }))];
   const showPractice = practiceTimes.length > 0 && Date.now() < Date.parse("2026-12-20T16:15:00-05:00");
