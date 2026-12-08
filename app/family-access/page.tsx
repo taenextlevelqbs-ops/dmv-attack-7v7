@@ -285,7 +285,7 @@ async function passwordLogin(form: FormData) {
   const demo = email === testEmail ? await db().auth.admin.getUserById("b024a892-c1b2-48d0-be53-2a4bd07ee818") : null;
   const birthday = demo?.data.user?.app_metadata?.family_test_dob;
   const demoPassword = typeof birthday === "string" ? birthday.slice(5).replace("-", "") + birthday.slice(0, 4) : null;
-  if (demoPassword && password.replaceAll("-", "") === demoPassword) {
+  if (demoPassword && password.replaceAll("-", "") === demoPassword && form.get("setup") !== "1") {
     const date = new Date().toISOString().slice(0, 10);
     (await cookies()).set(demoCookie, signedDemo(date), {
       httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", maxAge: 86400,
@@ -328,9 +328,9 @@ async function signOut() {
 }
 
 export default async function FamilyAccess({ searchParams }: {
-  searchParams: Promise<{ token?: string; invite?: string; notice?: string; team?: string }>;
+  searchParams: Promise<{ token?: string; invite?: string; notice?: string; team?: string; setup?: string }>;
 }) {
-  const { token, invite, notice, team } = await searchParams;
+  const { token, invite, notice, team, setup } = await searchParams;
   const user = token || invite ? null : await identity();
   const roster = !user ? [] : user.staff ? [...await players(), samplePlayer, dantePlayer] : "danteDemo" in user ? [dantePlayer] : user.email === testEmail
     ? [samplePlayer] : await players(user.email);
@@ -381,6 +381,7 @@ export default async function FamilyAccess({ searchParams }: {
         <input type="hidden" name="token" value={token} />
         <button className={button}>Continue to sign in</button>
       </form> : !user ? <form action={passwordLogin} className="grid gap-3">
+        {setup === "1" && <input type="hidden" name="setup" value="1" />}
         <label className="grid gap-2">Email used on the athlete’s tryout registration
           <input className={field} name="email" type="email" autoComplete="username" maxLength={254} required />
         </label>
