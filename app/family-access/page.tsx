@@ -71,13 +71,13 @@ function FamilySchedule({ teams }: { teams: string[] }) {
     if (/^15U\b/i.test(name)) return ["3:00–4:15 p.m."];
     return [];
   }))];
-  const showPractice = practiceTimes.length > 0 && Date.now() < Date.parse("2026-12-13T16:15:00-05:00");
+  const showPractice = practiceTimes.length > 0 && Date.now() < Date.parse("2026-12-20T16:15:00-05:00");
   const upcoming = tournaments.filter(event => Date.now() < Date.parse(event.ends));
   return <div className="space-y-4">
     <section className="space-y-1 rounded-lg border border-white/20 bg-white/5 p-4">
       <h3 className="font-bold text-lime-300">Next practice</h3>
       {showPractice ? <>
-        <p className="font-semibold">Sunday, December 13 · {practiceTimes.join(" and ")} Eastern</p>
+        <p className="font-semibold">Sunday, December 20 · {practiceTimes.join(" and ")} Eastern</p>
         <p>Weather permitting</p>
         <p>Independence High School</p>
         <a className="underline" href="https://www.google.com/maps/search/?api=1&amp;query=23115+Learning+Circle+Ashburn+VA+20148">23115 Learning Circle, Ashburn, VA 20148</a>
