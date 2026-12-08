@@ -141,9 +141,9 @@ async function requestLink(email: string, dob: string) {
       if (birthdayError) throw new Error("Unable to verify birthday");
       const eligible = email === testEmail || Boolean(matches?.length);
       if (eligible) {
-        const { error } = await admin.from("family_link_requests").insert({
-          email, bucket: Math.floor(Date.now() / 900000),
-        });
+        const bucket = Math.floor(Date.now() / 900000);
+        const { error } = await admin.from("family_link_requests").insert({ email, bucket });
+        if (error && error.code !== "23505") throw new Error("Unable to record setup request");
         if (!error) {
           const { data, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email });
           if (linkError || !data?.properties?.hashed_token) throw new Error("Unable to generate family link");
@@ -157,7 +157,13 @@ async function requestLink(email: string, dob: string) {
               text: `Open this one-time link and tap Continue to sign in.\n\n${link}\n\nDMV Attack Coaching Staff`,
             }),
           });
-          if (!response.ok) throw new Error("Unable to send family link");
+          if (!response.ok) {
+            // Resend rejected the send. Let the family retry without waiting for the request window.
+            const { error: releaseError } = await admin.from("family_link_requests").delete()
+              .eq("email", email).eq("bucket", bucket);
+            if (releaseError) console.error("Family portal could not release failed setup request");
+            console.error("Family portal setup email rejected", { status: response.status });
+          }
         }
       }
     } catch {
@@ -355,7 +361,7 @@ export default async function FamilyAccess({ searchParams }: {
     registration_confirmed: "Registration email and birthdate confirmed.",
     registration_changed: "The birthdate did not match the current registration. Review the details and try again.",
     registration_error: "Unable to save your confirmation. Please try again.",
-    requested: "If your information is eligible, check your inbox and spam folder for a setup link.",
+    requested: "Check your inbox and spam for “Sign in to your DMV Attack Family Portal.” If no link arrives, check the registration email and birthdate, then try again. For help, contact dmvattack@gmail.com.",
     unavailable: "Email sign-in is temporarily unavailable.",
     expired: "This sign-in link expired or was already used. Request another link below.",
     invalid: "Choose a jersey size and three different numbers from 0 to 99.",
