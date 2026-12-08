@@ -78,7 +78,7 @@ async function confirmLink(form: FormData) {
   if (!/^[a-f0-9]{48,128}$/i.test(token)) redirect("/family-access?notice=expired");
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({ token_hash: token, type: "magiclink" });
-  redirect(error ? "/family-access?notice=expired" : "/family-access");
+  redirect(error ? "/family-access?notice=expired" : "/family-access?notice=setup");
 }
 
 async function identity() {
@@ -87,7 +87,7 @@ async function identity() {
   if (!user?.email_confirmed_at || !user.email) return null;
   const { data: profile, error } = await db().from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (error) throw new Error("Unable to verify account role.");
-  return { email: user.email.trim().toLowerCase(), staff: ["OWNER", "ADMIN"].includes(profile?.role || "") };
+  return { testDob: user.app_metadata?.family_test_dob, email: user.email.trim().toLowerCase(), staff: ["OWNER", "ADMIN"].includes(profile?.role || "") };
 }
 
 async function saveChoices(form: FormData) {
@@ -153,6 +153,36 @@ async function savePlayerProfile(form: FormData) {
   redirect("/family-access?notice=profile_saved");
 }
 
+async function passwordLogin(form: FormData) {
+  "use server";
+  const client = await createClient();
+  const { error } = await client.auth.signInWithPassword({
+    email: String(form.get("email") || "").trim().toLowerCase(),
+    password: String(form.get("password") || ""),
+  });
+  redirect(error ? "/family-access?notice=login_error" : "/family-access");
+}
+
+async function setFamilyPassword(form: FormData) {
+  "use server";
+  const user = await identity();
+  if (!user || user.staff) redirect("/family-access");
+  const dob = String(form.get("dob") || "");
+  const password = String(form.get("password") || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || password.length < 12 || password.length > 128 || password !== form.get("confirm")) redirect("/family-access?notice=setup_error");
+  let matches = user.email === testEmail && user.testDob === dob;
+  if (user.email !== testEmail) {
+    const ids = (await players(user.email)).map(row => row.id);
+    if (ids.length) {
+      const { data } = await db().from("tryout_submissions").select("id").in("id", ids).eq("date_of_birth", dob).limit(1);
+      matches = Boolean(data?.length);
+    }
+  }
+  if (!matches) redirect("/family-access?notice=setup_error");
+  const { error } = await (await createClient()).auth.updateUser({ password });
+  redirect(error ? "/family-access?notice=setup_error" : "/family-access?notice=password_saved");
+}
+
 async function signOut() {
   "use server";
   await (await createClient()).auth.signOut();
@@ -173,6 +203,10 @@ export default async function FamilyAccess({ searchParams }: {
   if (error) throw new Error("Unable to load jersey choices.");
   const saved = new Map((submissions ?? []).map((row) => [row.registration_id, row]));
   const notices: Record<string, string> = {
+    setup: "Your email is verified. Set a password below for future visits.",
+    setup_error: "Check the birthday, enter matching passwords of 12–128 characters, and try again.",
+    password_saved: "Password saved. Your player profile is below.",
+    login_error: "Sign-in failed. Check your email and password, or use the setup link below.",
     requested: "If this email is linked to an accepted player, check your inbox and spam folder for your sign-in link.",
     unavailable: "Email sign-in is temporarily unavailable.",
     expired: "This sign-in link expired or was already used. Request another link below.",
@@ -191,11 +225,24 @@ export default async function FamilyAccess({ searchParams }: {
       {token ? <form action={confirmLink}>
         <input type="hidden" name="token" value={token} />
         <button className={button}>Continue to sign in</button>
-      </form> : !user ? <form action={requestLink} className="grid gap-3">
+      </form> : !user ? <><form action={passwordLogin} className="grid gap-3">
+        <label>Registration email<input className={field+" block w-full"} name="email" type="email" autoComplete="username" required /></label>
+        <label>Password<input className={field+" block w-full"} name="password" type="password" autoComplete="current-password" required /></label>
+        <button className={button}>Sign in</button>
+      </form><details open={notice === "requested" || notice === "login_error"}><summary>First visit or forgot your password?</summary><form action={requestLink} className="grid gap-3">
         <label className="grid gap-2">Registration email<input className={field} type="email" name="email" required maxLength={254} autoComplete="email" /></label>
-        <button className={button}>Send sign-in link</button>
-      </form> : <>
+        <button className={button}>Email me a setup link</button>
+      </form></details></> : <>
         <form action={signOut}><button className="underline">Sign out</button></form>
+        {!user.staff && roster.length > 0 && <details open={notice === "setup" || notice === "setup_error"}>
+          <summary>Set your family password</summary>
+          <form action={setFamilyPassword} className="grid gap-3">
+            <label>Athlete’s birthday<input className={field+" block w-full"} type="date" name="dob" required /></label>
+            <label>New password (12 characters minimum)<input className={field+" block w-full"} type="password" autoComplete="new-password" name="password" minLength={12} maxLength={128} required /></label>
+            <label>Confirm password<input className={field+" block w-full"} type="password" autoComplete="new-password" name="confirm" required /></label>
+            <button className={button}>Save password</button>
+          </form>
+        </details>}
         {user.staff && <form className="flex flex-wrap gap-2">
           <select className={field} name="team" aria-label="Team" defaultValue={team || ""}>
             <option value="">All teams</option>{teams.map((name) => <option key={name}>{name}</option>)}
