@@ -1,4 +1,4 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { createClient as serviceClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
@@ -19,21 +19,34 @@ function danteLinkValid(token: string) {
     createHash("sha256").update(token).digest("hex") === "d5fd179e5c5b91f5a8114bc70098d858cbd8921dc651551f35dd001b671601aa";
 }
 
+async function openDanteProfile() {
+  (await cookies()).set(danteCookie, signedDemo("dante:" + danteExpires), {
+    httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", expires: new Date(danteExpires),
+  });
+  redirect("/family-access");
+}
+
 async function startDanteDemo(form: FormData) {
   "use server";
   const invite = String(form.get("invite") || "");
   if (!danteLinkValid(invite)) redirect("/family-access?notice=expired");
   const { data } = await db().auth.admin.getUserById("34a18803-04e6-4c0d-a0c5-ca217a4d574c");
-  const birthday = data.user?.app_metadata?.family_jersey_demo_dob;
-  const expected = typeof birthday === "string" ? birthday.slice(5).replace("-", "") + birthday.slice(0, 4) : null;
-  const password = String(form.get("demoPassword") || "").trim().replaceAll("-", "");
-  if (data.user?.email !== danteEmail || !expected || password !== expected) {
-    redirect("/family-access?invite=" + invite + "&notice=dante_password");
+  const email = String(form.get("email") || "").trim().toLowerCase();
+  const birthday = String(form.get("dob") || "");
+  const password = String(form.get("newPassword") || "");
+  const retry = "/family-access?invite=" + invite + "&notice=dante_password";
+  if (data.user?.email !== danteEmail || email !== danteEmail ||
+      !birthday || birthday !== data.user.app_metadata?.family_jersey_demo_dob ||
+      password.length < 12 || password.length > 128 || password !== form.get("confirmPassword")) {
+    redirect(retry);
   }
-  (await cookies()).set(danteCookie, signedDemo("dante:" + danteExpires), {
-    httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", expires: new Date(danteExpires),
+  const salt = randomBytes(16).toString("hex");
+  const hash = scryptSync(password, salt, 32).toString("hex");
+  const { error } = await db().auth.admin.updateUserById(data.user.id, {
+    app_metadata: { family_jersey_demo_password: salt + ":" + hash },
   });
-  redirect("/family-access");
+  if (error) redirect(retry);
+  await openDanteProfile();
 }
 
 const demoCookie = "dmv_family_demo";
@@ -208,6 +221,14 @@ async function passwordLogin(form: FormData) {
   "use server";
   const email = String(form.get("email") || "").trim().toLowerCase();
   const password = String(form.get("password") || "");
+  if (email === danteEmail && Date.now() < danteExpires && password.length >= 12 && password.length <= 128) {
+    const { data } = await db().auth.admin.getUserById("34a18803-04e6-4c0d-a0c5-ca217a4d574c");
+    const saved = data.user?.app_metadata?.family_jersey_demo_password;
+    if (data.user?.email === danteEmail && typeof saved === "string" && /^[a-f0-9]{32}:[a-f0-9]{64}$/.test(saved)) {
+      const [salt, hash] = saved.split(":");
+      if (timingSafeEqual(scryptSync(password, salt, 32), Buffer.from(hash, "hex"))) await openDanteProfile();
+    }
+  }
   const demo = email === testEmail ? await db().auth.admin.getUserById("b024a892-c1b2-48d0-be53-2a4bd07ee818") : null;
   const birthday = demo?.data.user?.app_metadata?.family_test_dob;
   const demoPassword = typeof birthday === "string" ? birthday.slice(5).replace("-", "") + birthday.slice(0, 4) : null;
@@ -266,7 +287,7 @@ export default async function FamilyAccess({ searchParams }: {
     setup_error: "Enter matching passwords of 12–128 characters and try again.",
     password_saved: "Password saved. Your player profile is below.",
     login_error: "Sign-in failed. Check your email and password, or use the setup link below.",
-    dante_password: "The test password did not match. Enter the birthday in MMDDYYYY format.",
+    dante_password: "Check your email, birthdate, and matching passwords of at least 12 characters.",
     requested: "If your information is eligible, check your inbox and spam folder for a setup link.",
     unavailable: "Email sign-in is temporarily unavailable.",
     expired: "This sign-in link expired or was already used. Request another link below.",
@@ -284,7 +305,10 @@ export default async function FamilyAccess({ searchParams }: {
       {notice && notices[notice] && <p role="status">{notices[notice]}</p>}
       {invite ? danteLinkValid(invite) ? <form action={startDanteDemo}>
         <input type="hidden" name="invite" value={invite} />
-        <label className="grid gap-2">Test password<input className={field} name="demoPassword" type="password" inputMode="numeric" autoComplete="off" required /></label>
+        <label className="grid gap-2">Email<input className={field} name="email" type="email" autoComplete="username" required /></label>
+        <label className="grid gap-2">Date of birth<input className={field} name="dob" type="date" required /></label>
+        <label className="grid gap-2">New password (at least 12 characters)<input className={field} name="newPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+        <label className="grid gap-2">Confirm new password<input className={field} name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
         <button className={button}>Open 18U jersey test</button>
       </form> : <p>This jersey test link has expired.</p> : token ? <form action={confirmLink}>
         <input type="hidden" name="token" value={token} />
