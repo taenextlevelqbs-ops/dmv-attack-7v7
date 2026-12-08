@@ -9,7 +9,7 @@ const button = "inline-flex min-h-12 items-center justify-center rounded-xl bord
 const panel = "rounded-2xl border border-white/15 bg-white/[0.035] p-5";
 const divisions = ["10U", "12U", "14U", "15U", "18U Green", "18U Yellow"];
 
-export default function SeasonWorkspace({ name, owner, directory = false }: { name: string; owner: boolean; directory?: boolean }) {
+export default function SeasonWorkspace({ name, owner, directory = false, jerseys = false }: { name: string; owner: boolean; directory?: boolean; jerseys?: boolean }) {
   const [data, setData] = useState<SeasonData | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -17,7 +17,7 @@ export default function SeasonWorkspace({ name, owner, directory = false }: { na
   const [division, setDivision] = useState("");
   const [status, setStatus] = useState("");
   const [path, setPath] = useState("");
-  const [submittedOnly, setSubmittedOnly] = useState(false);
+  const [submittedOnly, setSubmittedOnly] = useState(jerseys);
   const load = useCallback((signal?: AbortSignal) => {
     return fetch("/api/admin/command-center", { cache: "no-store", signal })
       .then(async response => {
@@ -35,12 +35,12 @@ export default function SeasonWorkspace({ name, owner, directory = false }: { na
   useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [load]);
   // Refresh expiring private image links while the admin stays open.
   useEffect(() => {
-    const timer = window.setInterval(() => { void load(); }, 45 * 60 * 1000);
+    const timer = window.setInterval(() => { void load(); }, jerseys ? 60_000 : 45 * 60 * 1000);
     return () => window.clearInterval(timer);
-  }, [load]);
+  }, [load, jerseys]);
   const [team, setTeam] = useState("");
   const [position, setPosition] = useState("");
-  const [sort, setSort] = useState("name");
+  const [sort, setSort] = useState(jerseys ? "jersey" : "name");
   const rosterByRegistration = useMemo(() => {
     const teams = new Map(data?.teams?.map(row => [row.id, row.name]));
     const roster = new Map<string, string[]>();
@@ -94,7 +94,7 @@ export default function SeasonWorkspace({ name, owner, directory = false }: { na
         <div className="flex flex-wrap gap-2"><Link className={button} href="/admin/schedule">Schedule</Link>{owner && <Link className={button} href="/admin/payments">Payments</Link>}<Link className={button} href="/admin/settings">Settings</Link></div>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4 py-7">
-        <div><p className="text-[10px] font-black uppercase tracking-[0.22em] text-lime-400">2027 season · {owner ? "Owner" : "Admin"}</p><h1 className="mt-2 text-3xl font-black uppercase tracking-tight sm:text-5xl">{directory ? "Athlete directory" : "Command Center"}</h1><p className="mt-3 text-sm text-white/60">{directory ? "One directory for tryout, guaranteed-play, walk-up and invited registrations." : `Welcome back, ${name}. Run the season from your existing DMV Attack account.`}</p></div>
+        <div><p className="text-[10px] font-black uppercase tracking-[0.22em] text-lime-400">2027 season · {owner ? "Owner" : "Admin"}</p><h1 className="mt-2 text-3xl font-black uppercase tracking-tight sm:text-5xl">{jerseys ? "Jersey submissions" : directory ? "Athlete directory" : "Command Center"}</h1><p className="mt-3 text-sm text-white/60">{jerseys ? "Completed jersey choices and sizes. Refreshes every minute." : directory ? "One directory for tryout, guaranteed-play, walk-up and invited registrations." : `Welcome back, ${name}. Run the season from your existing DMV Attack account.`}</p></div>
         <button className={button} disabled={loading} onClick={()=>{setLoading(true); setError(""); void load();}}>{loading ? "Loading records…" : "Refresh records"}</button>
       </div>
       <nav aria-label="Season workspace" className="mb-6 flex gap-2 overflow-x-auto pb-2">{[["Overview","/admin"],["Athletes","/admin/athletes"],["Rosters","/admin/teams"],["Attendance","/admin/tryouts/check-in"],["Families","/admin/families"],["Email groups","/admin/family-updates"]].map(([label,href])=><Link key={href} href={href} className={button+" shrink-0"}>{label}</Link>)}</nav>
@@ -131,9 +131,9 @@ export default function SeasonWorkspace({ name, owner, directory = false }: { na
           Show completed jersey submissions only
         </label>}
         {loading ? <p className="py-10 text-center text-sm" role="status">Loading existing athlete records…</p> : !data?.registrations ? <p className="py-10 text-center text-sm text-amber-200">Registration data unavailable. Refresh to retry.</p> : <><p className="my-4 text-xs text-white/60" aria-live="polite">{filtered.length} matching registrations</p><div className="grid gap-3 lg:grid-cols-2">{(directory?filtered:filtered.slice(0,6)).map(r=><article key={r.id} className="overflow-hidden rounded-xl border border-white/15 p-4">
-          <Link href={`/admin/tryouts?registration=${encodeURIComponent(r.id)}`} className={`mb-3 flex items-center justify-center overflow-hidden rounded-xl bg-white/5 ${directory ? "h-16 w-16" : "h-64"}`} aria-label={`View photo and registration for ${r.athlete_first_name} ${r.athlete_last_name}`}>
+          {!jerseys && <Link href={`/admin/tryouts?registration=${encodeURIComponent(r.id)}`} className={`mb-3 flex items-center justify-center overflow-hidden rounded-xl bg-white/5 ${directory ? "h-16 w-16" : "h-64"}`} aria-label={`View photo and registration for ${r.athlete_first_name} ${r.athlete_last_name}`}>
             {r.headshot_url ? <Image unoptimized width={640} height={640} src={r.headshot_url} alt={`${r.athlete_first_name} ${r.athlete_last_name}`} className={`h-full w-full ${directory ? "object-cover" : "object-contain"}`} /> : <span className="px-4 text-center text-sm text-white/55">{r.has_headshot ? "Photo unavailable — refresh records to retry" : "No photo uploaded"}</span>}
-          </Link><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-black">{r.athlete_first_name} {r.athlete_last_name}</h3><p className="mt-1 break-all text-xs text-white/55">{r.tryout_id} · {r.age_group} · {r.primary_position || "Position not recorded"}</p></div><span className="rounded-full bg-lime-400/10 px-3 py-2 text-[10px] font-bold text-lime-300">{r.status}</span></div><p className="mt-3 text-xs text-white/60">Source: {r.referral_source || "Not recorded"}<br/>Family: {r.linked_family_id?"Linked":"Not linked"} · Athlete profile: {r.linked_athlete_id?"Linked":"Not linked"}<br/>Headshot: {r.has_headshot?"On file":"Not on file"}</p>{directory && <dl className="mt-3 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
+          </Link>}<div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-black">{r.athlete_first_name} {r.athlete_last_name}</h3><p className="mt-1 break-all text-xs text-white/55">{r.tryout_id} · {r.age_group} · {r.primary_position || "Position not recorded"}</p></div><span className="rounded-full bg-lime-400/10 px-3 py-2 text-[10px] font-bold text-lime-300">{r.status}</span></div>{!jerseys && <p className="mt-3 text-xs text-white/60">Source: {r.referral_source || "Not recorded"}<br/>Family: {r.linked_family_id?"Linked":"Not linked"} · Athlete profile: {r.linked_athlete_id?"Linked":"Not linked"}<br/>Headshot: {r.has_headshot?"On file":"Not on file"}</p>}{directory && <dl className="mt-3 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
             <div><dt className="text-white/60">Teams</dt><dd>{rosterByRegistration.get(r.id)?.join(", ") || "No team listed"}</dd></div>
             <div><dt className="text-white/60">School and class year</dt><dd>{[r.school, r.graduation_year].filter(Boolean).join(" · ") || "Not on file"}</dd></div>
             <div><dt className="text-white/60">Secondary position</dt><dd>{r.secondary_position || "Not on file"}</dd></div>
