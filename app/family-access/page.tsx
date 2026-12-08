@@ -127,15 +127,12 @@ async function players(email?: string) {
     })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function requestLink(form: FormData) {
-  "use server";
-  const email = String(form.get("email") || "").trim().toLowerCase();
+async function requestLink(email: string, dob: string) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.DMV_ATTACK_EMAIL_FROM || "DMV Attack 7v7 <notifications@dmvattack.com>";
   if (!key) redirect("/family-access?notice=unavailable");
   if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     try {
-      const dob = String(form.get("dob") || "");
       const admin = db();
       const ids = (await players(email)).map(row => row.id);
       const { data: matches, error: birthdayError } = ids.length && /^\d{4}-\d{2}-\d{2}$/.test(dob)
@@ -297,7 +294,12 @@ async function passwordLogin(form: FormData) {
   }
   const client = await createClient();
   const { error } = await client.auth.signInWithPassword({ email, password });
-  redirect(error ? "/family-access?notice=login_error" : "/family-access");
+  if (!error) redirect("/family-access");
+  if (/^\d{8}$/.test(password)) {
+    const dob = [password.slice(4), password.slice(0, 2), password.slice(2, 4)].join("-");
+    await requestLink(email, dob);
+  }
+  redirect("/family-access?notice=login_error");
 }
 
 async function setFamilyPassword(form: FormData) {
@@ -326,9 +328,9 @@ async function signOut() {
 }
 
 export default async function FamilyAccess({ searchParams }: {
-  searchParams: Promise<{ token?: string; invite?: string; notice?: string; team?: string; setup?: string }>;
+  searchParams: Promise<{ token?: string; invite?: string; notice?: string; team?: string }>;
 }) {
-  const { token, invite, notice, team, setup } = await searchParams;
+  const { token, invite, notice, team } = await searchParams;
   const user = token || invite ? null : await identity();
   const roster = !user ? [] : user.staff ? [...await players(), samplePlayer, dantePlayer] : "danteDemo" in user ? [dantePlayer] : user.email === testEmail
     ? [samplePlayer] : await players(user.email);
@@ -348,7 +350,7 @@ export default async function FamilyAccess({ searchParams }: {
     setup: "Your email is verified. Set a password below for future visits.",
     setup_error: "Enter matching passwords of 12–128 characters and try again.",
     password_saved: "Password saved. Your player profile is below.",
-    login_error: "Sign-in failed. Check your email and password, or use the setup link below.",
+    login_error: "Check your email and password. To set or reset your password, enter the athlete’s birthdate as eight digits.",
     dante_password: "Check your email, birthdate, and matching passwords of at least 12 characters.",
     registration_confirmed: "Registration email and birthdate confirmed.",
     registration_changed: "The birthdate did not match the current registration. Review the details and try again.",
@@ -378,16 +380,16 @@ export default async function FamilyAccess({ searchParams }: {
       </form> : <p>This jersey test link has expired.</p> : token ? <form action={confirmLink}>
         <input type="hidden" name="token" value={token} />
         <button className={button}>Continue to sign in</button>
-      </form> : !user ? <><form action={passwordLogin} className="grid gap-3">
-        <label>Registration email<input className={field+" block w-full"} name="email" type="email" autoComplete="username" required /></label>
-        <label>Password you created<input className={field+" block w-full"} name="password" type="password" autoComplete="current-password" required /></label>
-        <button className={button}>Sign in</button>
-      </form><details open={setup === "1" || notice === "requested" || notice === "unavailable"}><summary>First visit or forgot your password?</summary><form action={requestLink} className="grid gap-3">
-        <p>Enter the parent or guardian email used at tryouts and the athlete’s date of birth. Open the link we email you to create or reset your password. Then you can choose jersey numbers and a size, and see practice and tournament details.</p>
-        <label className="grid gap-2">Email used on the tryout registration form<input className={field} type="email" name="email" required maxLength={254} autoComplete="email" /></label>
-        <label className="grid gap-2">Athlete’s date of birth from the tryout registration form (for example, June 1, 2013)<input className={field} type="date" name="dob" required /></label>
-        <button className={button}>Email me a setup link</button>
-      </form></details></> : <>
+      </form> : !user ? <form action={passwordLogin} className="grid gap-3">
+        <label className="grid gap-2">Email used on the athlete’s tryout registration
+          <input className={field} name="email" type="email" autoComplete="username" maxLength={254} required />
+        </label>
+        <label className="grid gap-2">Password
+          <input className={field} name="password" type="password" autoComplete="current-password" maxLength={128} aria-describedby="family-password-help" required />
+        </label>
+        <p id="family-password-help">First visit or forgot your password? Enter the athlete’s birthdate from registration as eight digits, for example 06011997. We’ll email you a link to create a new password.</p>
+        <button className={button}>Continue</button>
+      </form> : <>
         <form action={signOut}><button className="underline">Sign out</button></form>
         {!user.staff && !("danteDemo" in user) && roster.length > 0 && <details open={notice === "setup" || notice === "setup_error"}>
           <summary>Set your family password</summary>
