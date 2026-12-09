@@ -246,7 +246,11 @@ const fixture = createServer(async (req, res) => {
         return send(200, null);
       }
       if (req.method === "POST") {
-        rows.push({ id: crypto.randomUUID(), ...body });
+        const existing = url.searchParams.has("on_conflict")
+          ? rows.find(row => row.tryout_submission_id === body.tryout_submission_id && row.team_id === body.team_id)
+          : null;
+        if (existing) Object.assign(existing, body);
+        else rows.push({ id: crypto.randomUUID(), ...body });
         return send(201, null);
       }
       return send(200, single ? found[0] || null : found);
@@ -286,6 +290,9 @@ const fixture = createServer(async (req, res) => {
       }
       let result = id ? rows.filter((r) => r.id === id) : rows;
       if(idFilter?.startsWith("in.(")){const ids=new Set(idFilter.slice(4,-1).split(","));result=result.filter(r=>ids.has(r.id));}
+      if (idFilter?.startsWith("neq.")) result = result.filter(row => row.id !== idFilter.slice(4));
+      const dateFilter = url.searchParams.get("date_of_birth");
+      if (dateFilter?.startsWith("eq.")) result = result.filter(row => row.date_of_birth === dateFilter.slice(3));
       const birthday = url.searchParams.get("or")?.match(/date_of_birth\.eq\.(\d{4}-\d{2}-\d{2})/);
       if (birthday) result = result.filter(row => row.date_of_birth === birthday[1] || row.date_of_birth == null);
       if (url.searchParams.get("limit") === "1") result = result.slice(0, 1);
@@ -607,7 +614,7 @@ try {
   await workspace.getByRole("textbox", {name:"Search all athletes"}).fill("DMV-FIXTURE-001");
   await workspace.getByRole("link", {name:"View headshot & registration"}).click();
   await workspace.waitForURL("**/admin/tryouts?registration="+registration);
-  await workspace.getByText("Fixture School",{exact:true}).first().waitFor();
+  await workspace.getByText("Fixture School",{exact:true}).filter({ visible: true }).first().waitFor();
   await workspace.goto(origin+"/admin/teams?team="+team);
   await workspace.getByRole("heading",{name:/Teams.*Rosters/i}).waitFor();
   await workspace.close();
@@ -747,14 +754,19 @@ try {
   }
   await page.goto(origin + "/admin/tryouts");
   await page.setViewportSize({width:390,height:844});
+  await page.getByRole("button", { name: "Show player cards" }).click();
   const acceptButton = page.getByRole("button", {name:"Accept Player & Email Parent"}).first();
   await acceptButton.waitFor();
   assert.equal(await page.getByRole("combobox", {name:"Team for Sam Example"}).first().inputValue(), team);
   const messages = [];
   const acceptDialog = async dialog => {messages.push(dialog.message()); await dialog.accept();};
   page.on("dialog", acceptDialog);
+  const offerResponse = page.waitForResponse(response => response.url().endsWith("/api/admin/rosters/offer") && response.request().method() === "POST");
   const acceptedResponse = page.waitForResponse(response => response.url().endsWith("/api/admin/rosters/accept") && response.request().method() === "POST");
+  void acceptedResponse.catch(() => {});
   await acceptButton.click();
+  const offer = await offerResponse;
+  assert.equal(offer.status(), 200, await offer.text());
   const accepted = await acceptedResponse;
   assert.equal(accepted.status(), 200, await accepted.text());
   await page.getByRole("button", {name:"Add to Selected Team", exact:true}).first().waitFor();
@@ -880,6 +892,7 @@ try {
   assert.ok((await rosterRead.json()).teams[0].assignments[0].athlete.headshot_url.includes("/storage/v1/object/sign/"));
   for(const route of ["/admin/teams","/admin/tryouts","/admin/tryouts/check-in"]){
     await page.setViewportSize({width:390,height:844});await page.goto(origin+route,{waitUntil:"networkidle"});
+    if (route === "/admin/tryouts") await page.getByRole("button", { name: "Show player cards" }).click();
     const photo=page.getByRole("img",{name:"Sam Example",exact:true}).first();await photo.waitFor();await photo.evaluate(img=>img.decode());
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,route+" admin mobile overflow");
   }

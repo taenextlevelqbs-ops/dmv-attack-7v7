@@ -26,7 +26,7 @@ jobs:
       - run: npm ci --no-fund --no-audit
       - run: npm test
       - run: npm run lint
-      - run: npm audit --omit=dev --audit-level=moderate
+      - run: npm audit --audit-level=moderate
       - run: npx --no-install playwright install --with-deps chromium
       - run: sudo unshare --net --fork bash -c 'ip link set lo up && exec runuser -u "$1" -- env PATH="$2" HOME="$3" npm run test:browser' -- "$USER" "$PATH" "$HOME"
 
@@ -60,7 +60,7 @@ jobs:
           docker run --rm --detach --name dmv-attack-fixture --network none dmv-attack-fixture
           trap 'docker rm --force dmv-attack-fixture >/dev/null 2>&1 || true' EXIT
           for attempt in {1..20}; do
-            if docker exec dmv-attack-fixture node -e 'fetch("http://127.0.0.1:3000/api/status",{signal:AbortSignal.timeout(2000)}).then(async r=>{if(!r.ok||(await r.json()).service!=="DMV Attack")process.exitCode=1},()=>{process.exitCode=1})'; then
+            if docker exec dmv-attack-fixture node site-health.mjs http://127.0.0.1:3000; then
               docker save dmv-attack-fixture | gzip -1 > dmv-attack-fixture.tar.gz
               sha256sum dmv-attack-fixture.tar.gz > dmv-attack-fixture.tar.gz.sha256
               exit 0
