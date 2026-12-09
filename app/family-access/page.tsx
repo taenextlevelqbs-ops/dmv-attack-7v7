@@ -65,14 +65,14 @@ const tournaments = [
   { dates: "May 1–2", name: "National Championship", location: "Indianapolis, IN", ends: "2027-05-03T00:00:00-04:00" },
 ];
 
-function FamilySchedule({ teams }: { teams: string[] }) {
+function FamilySchedule({ teams, now }: { teams: string[]; now: number }) {
   const practiceTimes = [...new Set(teams.flatMap(name => {
     if (/^(12U|14U)\b/i.test(name)) return ["2:00–3:00 p.m."];
     if (/^(15U|18U)\b/i.test(name)) return ["3:00–4:15 p.m."];
     return [];
   }))];
-  const showPractice = practiceTimes.length > 0 && Date.now() < Date.parse("2026-12-20T16:15:00-05:00");
-  const upcoming = tournaments.filter(event => Date.now() < Date.parse(event.ends));
+  const showPractice = practiceTimes.length > 0 && now < Date.parse("2026-12-20T16:15:00-05:00");
+  const upcoming = tournaments.filter(event => now < Date.parse(event.ends));
   return <div className="space-y-4">
     <section className="space-y-1 rounded-lg border border-white/20 bg-white/5 p-4">
       <h3 className="font-bold text-lime-300">Next practice</h3>
@@ -337,6 +337,9 @@ export default async function FamilyAccess({ searchParams }: {
   searchParams: Promise<{ token?: string; invite?: string; notice?: string; team?: string; setup?: string }>;
 }) {
   const { token, invite, notice, team, setup } = await searchParams;
+  // The server-rendered schedule is evaluated once for this request.
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
   const user = token || invite ? null : await identity();
   const roster = !user ? [] : user.staff ? [...await players(), samplePlayer, dantePlayer] : "danteDemo" in user ? [dantePlayer] : user.email === testEmail
     ? [samplePlayer] : await players(user.email);
@@ -437,7 +440,7 @@ export default async function FamilyAccess({ searchParams }: {
                 <a className="underline" href="mailto:dmvattack@gmail.com?subject=DMV%20Attack%20registration%20correction">Request a correction</a>
               </>}
             </section>}
-            {!user.staff && <FamilySchedule teams={row.teams} />}
+            {!user.staff && <FamilySchedule teams={row.teams} now={now} />}
             {user.staff === false && !("danteDemo" in user) && user.email !== testEmail && <details>
               <summary className="cursor-pointer font-bold text-lime-300">Complete player profile</summary>
               <form action={savePlayerProfile} className="mt-3 grid gap-3">

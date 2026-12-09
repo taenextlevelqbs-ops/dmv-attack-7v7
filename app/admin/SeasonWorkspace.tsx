@@ -80,6 +80,7 @@ export default function SeasonWorkspace({ name, owner, directory = false, jersey
   }, [data, directory, search, division, team, position, status, path, submittedOnly, sort, rosterByRegistration]);
   const accepted = data?.assignments ? new Set(data.assignments.filter(a=>a.roster_status==="ACCEPTED").map(a=>a.tryout_submission_id)).size : null;
   const actions = [
+    ["Site operations", "Application status and release information", "/admin/operations"],
     ["Athlete directory", "All registration paths, headshots and linked profiles", "/admin/athletes"],
     ["Check in / walk-up", "Record attendance or register an arriving athlete", "/admin/tryouts/check-in"],
     ["Review & accept", "Review an athlete, make an offer and assign a team", "/admin/tryouts"],

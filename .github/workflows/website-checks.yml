@@ -2,22 +2,76 @@ name: DMV website checks
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: dmv-verify-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-fund --no-audit
       - run: npm test
       - run: npm run lint
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
-        env:
-          CHROMIUM_PATH: ''
+      - run: npm audit --omit=dev --audit-level=moderate
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: sudo unshare --net --fork bash -c 'ip link set lo up && exec runuser -u "$1" -- env PATH="$2" HOME="$3" npm run test:browser' -- "$USER" "$PATH" "$HOME"
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: '1.14.3'
+          terraform_wrapper: false
+      - run: terraform -chdir=infra/staging fmt -check -recursive
+      - run: terraform -chdir=infra/staging init -backend=false -input=false
+      - run: terraform -chdir=infra/staging validate
+      - run: terraform -chdir=infra/staging test
+
+  delivery:
+    needs: [verify, infrastructure]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and smoke-test synthetic image
+        run: |
+          docker build --tag dmv-attack-fixture .
+          docker run --rm --detach --name dmv-attack-fixture --network none dmv-attack-fixture
+          trap 'docker rm --force dmv-attack-fixture >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..20}; do
+            if docker exec dmv-attack-fixture node -e 'fetch("http://127.0.0.1:3000/api/status",{signal:AbortSignal.timeout(2000)}).then(async r=>{if(!r.ok||(await r.json()).service!=="DMV Attack")process.exitCode=1},()=>{process.exitCode=1})'; then
+              docker save dmv-attack-fixture | gzip -1 > dmv-attack-fixture.tar.gz
+              sha256sum dmv-attack-fixture.tar.gz > dmv-attack-fixture.tar.gz.sha256
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs dmv-attack-fixture
+          exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dmv-attack-fixture-${{ github.sha }}
+          path: dmv-attack-fixture.tar.gz*
+          compression-level: 0
+          retention-days: 7

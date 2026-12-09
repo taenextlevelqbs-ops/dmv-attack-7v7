@@ -5,6 +5,8 @@ import path from "node:path";
 import os from "node:os";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { createFamilyFixture } from "./family-fixture.mjs";
+import { familyRegression } from "./family-regression.mjs";
 import { PGlite } from "@electric-sql/pglite";
 const origin = "http://127.0.0.1:4470",
   provider = "http://127.0.0.1:4481";
@@ -13,6 +15,8 @@ const owner = "11111111-1111-4111-8111-111111111111",
   parent = "11111111-1111-4111-8111-111111111113",
   registration = "22222222-2222-4222-8222-222222222222",
   team = "33333333-3333-4333-8333-333333333333";
+const family = createFamilyFixture();
+let familyMode = false;
 const roles = { [owner]: "OWNER", [admin]: "ADMIN", [parent]: "PARENT" };
 const registrations = [
   {
@@ -95,6 +99,40 @@ const fixture = createServer(async (req, res) => {
     body = raw;
   }
   try {
+    const fixtureUser = (id) => ({
+      id, email: family.email, email_confirmed_at: "2026-01-01T00:00:00Z",
+      aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {},
+    });
+    const session = () => ({
+      access_token: token(parent), refresh_token: "fixture-refresh",
+      expires_in: 3600, token_type: "bearer", user: fixtureUser(parent),
+    });
+    if (familyMode) {
+      if (url.pathname === "/fixture/email" && req.method === "POST") {
+        const token = new URL(body.text.match(/https:\/\/[^\s]+/)[0]).searchParams.get("token");
+        return send(family.deliver(body.to[0], token), {});
+      }
+      if (url.pathname === "/auth/v1/admin/generate_link" && req.method === "POST" && body.email === family.email)
+        return send(200, { hashed_token: family.generate(body.email), ...fixtureUser(parent) });
+      if (url.pathname === "/auth/v1/verify" && req.method === "POST")
+        return family.verify(body.token_hash) ? send(200, session()) : send(403, { message: "Expired token" });
+      if (url.pathname === "/auth/v1/token" && req.method === "POST")
+        return family.login(body.email, body.password) ? send(200, session()) : send(400, { message: "Invalid login" });
+      if (url.pathname === "/auth/v1/logout" && req.method === "POST") return send(200, {});
+      if (url.pathname === "/auth/v1/user" && req.method === "PUT" && userFrom(req) === parent) {
+        family.updatePassword(body.password);
+        return send(200, fixtureUser(parent));
+      }
+      if (url.pathname === "/rest/v1/family_link_requests" && req.method === "POST")
+        return family.reserve(body.email, body.bucket) ? send(201, null) : send(409, { code: "23505" });
+      if (url.pathname === "/rest/v1/family_link_requests" && req.method === "DELETE") {
+        family.release(url.searchParams.get("email").slice(3), Number(url.searchParams.get("bucket").slice(3)));
+        return send(200, null);
+      }
+      if (url.pathname === "/rest/v1/rpc/save_family_uniform" && req.method === "POST")
+        return family.saveUniform(body.p_id, body.p_choices, body.p_size)
+          ? send(200, null) : send(400, { code: "P0001", message: "Invalid uniform" });
+    }
     if(req.method==="GET" && url.pathname==="/storage/v1/object/sign/tryout-headshots/fixture.png" && url.searchParams.get("token")==="fixture-headshot"){
       res.writeHead(200,{"Content-Type":"image/png"});return res.end(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlGkAAAAASUVORK5CYII=","base64"));
     }
@@ -102,6 +140,7 @@ const fixture = createServer(async (req, res) => {
       const id = userFrom(req);
       return roles[id]
         ? send(200, {
+            ...fixtureUser(id),
             id,
             email: "fixture@example.invalid",
             aud: "authenticated",
@@ -132,6 +171,11 @@ const fixture = createServer(async (req, res) => {
         aud: "authenticated",
       });
     if (url.pathname.startsWith("/storage/")) {
+      if (req.method === "POST" && url.pathname === "/storage/v1/object/sign/tryout-headshots") {
+        return send(200, body.paths.map(path => ({
+          path, signedURL: "/object/sign/tryout-headshots/fixture.png?token=fixture-headshot",
+        })));
+      }
       if(req.method==="POST" && url.pathname.includes("/object/sign/"))return send(200,{signedURL:"/object/sign/tryout-headshots/fixture.png?token=fixture-headshot"});
       if (req.method === "POST") uploads++;
       if (req.method === "DELETE") removed++;
@@ -175,9 +219,24 @@ const fixture = createServer(async (req, res) => {
       return send(200, result.rows[0].id);
     }
     const table = url.pathname.replace("/rest/v1/", "");
+    if (table === "family_jersey_choices" || table === "family_registration_confirmations") {
+      const records = table === "family_jersey_choices" ? family.jerseys : family.confirmations;
+      if (familyMode && req.method === "POST" && table === "family_registration_confirmations") {
+        records.set(body.registration_id, body);
+        return send(201, null);
+      }
+      const filter = url.searchParams.get("registration_id");
+      const ids = filter?.startsWith("in.(") ? new Set(filter.slice(4, -1).split(",")) : null;
+      if (req.method === "GET") return send(200, [...records.values()].filter(row => !ids || ids.has(row.registration_id)));
+    }
     const single = (req.headers.accept || "").includes("vnd.pgrst.object");
     if (["roster_assignments", "family_members"].includes(table)) {
       const rows = table === "roster_assignments" ? assignments : members;
+      if (familyMode && table === "roster_assignments" && url.searchParams.has("teams.season")) {
+        return send(200, family.registrations.map(row => ({
+          tryout_submission_id: row.id, teams: { name: "Fixture 12U", season: "2027" },
+        })));
+      }
       let found = rows;
       for (const [key, value] of url.searchParams)
         if (value.startsWith("eq."))
@@ -227,6 +286,9 @@ const fixture = createServer(async (req, res) => {
       }
       let result = id ? rows.filter((r) => r.id === id) : rows;
       if(idFilter?.startsWith("in.(")){const ids=new Set(idFilter.slice(4,-1).split(","));result=result.filter(r=>ids.has(r.id));}
+      const birthday = url.searchParams.get("or")?.match(/date_of_birth\.eq\.(\d{4}-\d{2}-\d{2})/);
+      if (birthday) result = result.filter(row => row.date_of_birth === birthday[1] || row.date_of_birth == null);
+      if (url.searchParams.get("limit") === "1") result = result.slice(0, 1);
       return send(200, single ? result[0] || null : result);
     }
     if (table === "families" || table === "athletes") {
@@ -234,6 +296,7 @@ const fixture = createServer(async (req, res) => {
       return send(200, []);
     }
     if (table === "team_coaches") return send(200, []);
+    if (table === "tryout_attendance" && req.method === "GET") return send(200, []);
     if (table === "coach_tryout_evaluations" && req.method === "GET") return send(200, []);
     if (table === "foundation_contributions") return send(200, single ? null : []);
     if (table === "tryout_decision_emails") {
@@ -313,7 +376,11 @@ const fixture = createServer(async (req, res) => {
 });
 await new Promise((resolve) => fixture.listen(4481, "127.0.0.1", resolve));
 const env = {
-  ...process.env,
+  PATH: process.env.PATH,
+  HOME: os.tmpdir(),
+  CI: "1",
+  NODE_OPTIONS: "--import=" + path.resolve("scripts/local-network-guard.mjs"),
+  RESEND_API_KEY: "fixture-email",
   NEXT_PUBLIC_SUPABASE_URL: provider,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public",
   SUPABASE_SECRET_KEY: "fixture-service",
@@ -356,6 +423,11 @@ async function identity(context, id) {
   ]);
 }
 try {
+  for (const name of fs.readdirSync(".")) {
+    if (name === ".env" || name.startsWith(".env.")) {
+      throw new Error("Use a clean checkout without local dotenv files for synthetic smoke tests.");
+    }
+  }
   await run(process.execPath, ["node_modules/next/dist/bin/next", "build"]);
   server = spawn(
     process.execPath,
@@ -408,11 +480,40 @@ try {
     console.log("COMMAND CENTER API PASS: anonymous/parent denial, staff/owner access, private no-store reads, original registration IDs, headshot-path minimization, team/coach reads, accurate empty counts and authenticated admin render. No live writes.");
   } else {
   browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH || (fs.existsSync("/usr/bin/chromium")?"/usr/bin/chromium":undefined),
+    executablePath: process.env.CHROMIUM_PATH || undefined,
     headless: true,
     args: ["--no-sandbox"],
   });
-  const anonymous = await browser.newContext();
+  const localContext = async (options) => {
+    const context = await browser.newContext({ ...options, serviceWorkers: "block" });
+    await context.route("**/*", (route) => {
+      const target = new URL(route.request().url()).origin;
+      return target === origin || target === provider ? route.continue() : route.fulfill({ status: 204 });
+    });
+    return context;
+  };
+  const runFamilySuite = async () => {
+    familyMode = true;
+    registrations.splice(0, registrations.length, ...family.registrations.map(row => ({
+      ...row, age_group: "12U", status: "ACCEPTED", submitted_at: new Date().toISOString(),
+    })));
+    await familyRegression({ browser, origin, identity, owner, admin, fixture: family });
+    for (const [id, expected] of [[null, 307], [parent, 307], [admin, 200], [owner, 200]]) {
+      const context = await localContext();
+      try {
+        if (id) await identity(context, id);
+        const response = await context.request.get(origin + "/admin/operations", { maxRedirects: 0 });
+        assert.equal(response.status(), expected);
+        if (expected === 200) assert.match(await response.text(), /Site operations/);
+      } finally { await context.close(); }
+    }
+    console.log("FAMILY AND OPERATIONS PASS: setup, retry, password, sibling isolation, jersey persistence and staff access.");
+  };
+  if (process.env.DMV_FAMILY_ONLY === "1") {
+    await runFamilySuite();
+    assert.deepEqual(databaseErrors, []);
+  } else {
+  const anonymous = await localContext();
   const guest = await anonymous.newPage();
   const pageErrors = [];
   guest.on("response", (response) => {
@@ -467,7 +568,7 @@ try {
   await guest.goto(origin + "/admin/tryouts");
   await guest.waitForURL("**/login");
   for (const id of [admin, parent]) {
-    const context = await browser.newContext();
+    const context = await localContext();
     await identity(context, id);
     const response = await context.request.get(origin + "/api/admin/finance");
     assert.equal(response.status(), 403);
@@ -475,7 +576,7 @@ try {
     assert.equal((await context.request.get(origin + "/api/admin/finance/stripe-status")).status(), 403);
     await context.close();
   }
-  const context = await browser.newContext({
+  const context = await localContext({
     viewport: { width: 390, height: 844 },
   });
   await identity(context, owner);
@@ -487,7 +588,7 @@ try {
   assert.equal(season.registrations[0].has_headshot, true);
   assert.equal("headshot_path" in season.registrations[0], false);
   assert.deepEqual(season.teams[0].coaches, []);
-  const parentContext = await browser.newContext();
+  const parentContext = await localContext();
   await identity(parentContext, parent);
   assert.equal((await parentContext.request.get(origin + "/api/admin/command-center")).status(), 403);
   await parentContext.close();
@@ -839,11 +940,13 @@ try {
   assert.deepEqual(consoleErrors,[]);
   fs.writeFileSync(path.join(process.env.DMV_TEST_LOG_DIR||path.join(os.tmpdir(),"dmv-smoke"),"public-audit.json"),JSON.stringify({results,internalLinks:[...internalLinks],consoleErrors,externalPaymentCharges:"Not performed",maps:"Selection tested; provider delivery excluded"},null,2));
   console.log("PUBLIC AUDIT PASS: 12 public routes at 320/390/768/1440px, images, internal links, metadata, confirmed event cards, aligned payment links, selected division date, map selection, mobile navigation and private/legacy confirmation navigation.");
+  await runFamilySuite();
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(databaseErrors, []);
   console.log(
     "BROWSER PASS: owner-only fee settings, deposits/installments, duplicate prevention, refunds/adjustments/history, reload persistence, role denial/CSRF, tryout payments, successful registration, duplicate error preservation, private price absence and four responsive widths. Local fixtures only.",
   );
+  }
   }
 } finally {
   if (browser) await browser.close();
