@@ -84,9 +84,13 @@ export default function JerseyOrderBoard() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void load(controller.signal);
+    const initialTimer = window.setTimeout(() => { void load(controller.signal); }, 0);
     const timer = window.setInterval(() => { void load(); }, 60_000);
-    return () => { controller.abort(); window.clearInterval(timer); };
+    return () => {
+      controller.abort();
+      window.clearTimeout(initialTimer);
+      window.clearInterval(timer);
+    };
   }, [load]);
 
   const teams = data?.teams ?? [];
