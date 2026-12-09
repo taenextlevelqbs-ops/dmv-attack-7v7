@@ -19,15 +19,15 @@ export async function familyRegression({browser, origin, identity, owner, admin,
     await page.getByRole('button',{name:'Continue to sign in'}).click();
   };
   try {
-    await login('01022014'); await notice('requested');
-    await login(fixture.birthdate, 'unknown@example.invalid'); await notice('requested');
+    await login('01022014'); await notice('unavailable');
+    await login(fixture.birthdate, 'unknown@example.invalid'); await notice('unavailable');
     assert.equal(fixture.sent.length, 0);
     fixture.rejectNextEmail();
-    await login(fixture.birthdate); await notice('requested');
+    await login(fixture.birthdate); await notice('unavailable');
     assert.equal(fixture.sent.length,1); assert.equal(fixture.requests.size,0);
     await login(fixture.birthdate); await notice('requested');
     assert.equal(fixture.sent.length,2); assert.equal(fixture.requests.size,1);
-    await login(fixture.birthdate); await notice('requested');
+    await login(fixture.birthdate); await notice('rate_limited');
     assert.equal(fixture.sent.length,2,'successful request is throttled');
     await consume(fixture.expiredToken); await notice('expired');
     const token = fixture.sent.at(-1).token;

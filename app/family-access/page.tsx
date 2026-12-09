@@ -130,20 +130,21 @@ async function players(email?: string) {
 async function requestLink(email: string, dob: string) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.DMV_ATTACK_EMAIL_FROM || "DMV Attack 7v7 <notifications@dmvattack.com>";
-  if (!key) redirect("/family-access?notice=unavailable");
-  if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  let result: "sent" | "rate_limited" | "unavailable" = "unavailable";
+  if (key && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     try {
       const admin = db();
       const ids = (await players(email)).map(row => row.id);
       const { data: matches, error: birthdayError } = ids.length && /^\d{4}-\d{2}-\d{2}$/.test(dob)
-        ? await admin.from("tryout_submissions").select("id").in("id", ids).or(`date_of_birth.eq.${dob},date_of_birth.is.null`).limit(1)
+        ? await admin.from("tryout_submissions").select("id").in("id", ids).eq("date_of_birth", dob).limit(1)
         : { data: [], error: null };
       if (birthdayError) throw new Error("Unable to verify birthday");
       const eligible = email === testEmail || Boolean(matches?.length);
       if (eligible) {
         const bucket = Math.floor(Date.now() / 900000);
         const { error } = await admin.from("family_link_requests").insert({ email, bucket });
-        if (error && error.code !== "23505") throw new Error("Unable to record setup request");
+        if (error?.code === "23505") result = "rate_limited";
+        if (error) throw new Error("Unable to record setup request");
         if (!error) {
           const { data, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email });
           if (linkError || !data?.properties?.hashed_token) throw new Error("Unable to generate family link");
@@ -163,14 +164,15 @@ async function requestLink(email: string, dob: string) {
               .eq("email", email).eq("bucket", bucket);
             if (releaseError) console.error("Family portal could not release failed setup request");
             console.error("Family portal setup email rejected", { status: response.status });
-          }
+            result = "unavailable";
+          } else result = "sent";
         }
       }
     } catch {
       console.error("Family portal link request failed");
     }
   }
-  redirect("/family-access?notice=requested");
+  redirect(`/family-access?notice=${result}`);
 }
 
 async function confirmLink(form: FormData) {
@@ -365,6 +367,7 @@ export default async function FamilyAccess({ searchParams }: {
     registration_changed: "The birthdate did not match the current registration. Review the details and try again.",
     registration_error: "Unable to save your confirmation. Please try again.",
     requested: "Check your inbox and spam for “Sign in to your DMV Attack Family Portal.” If no link arrives, check the registration email and birthdate, then try again. For help, contact dmvattack@gmail.com.",
+    rate_limited: "A setup link was already requested recently. Check the registration email inbox and spam folder before trying again.",
     unavailable: "Email sign-in is temporarily unavailable.",
     expired: "This sign-in link expired or was already used. Request another link below.",
     invalid: "Choose a jersey size and three different numbers from 0 to 99.",
