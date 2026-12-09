@@ -399,6 +399,7 @@ const env = {
 let server, browser;
 let logs = "";
 let ready = false;
+let responding = false;
 async function run(command, args) {
   const p = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"] });
   p.stdout.on("data", (d) => (logs += d));
@@ -456,11 +457,14 @@ try {
   for (let i = 0; i < 100; i++) {
     if (server.exitCode !== null) throw new Error(logs);
     try {
-      if (ready && (await fetch(origin)).ok) break;
+      if (ready && (await fetch(origin, { signal: AbortSignal.timeout(2000) })).ok) {
+        responding = true;
+        break;
+      }
     } catch {}
     await new Promise((r) => setTimeout(r, 200));
   }
-  if (!ready) throw new Error("Owned test server did not start");
+  if (!responding) throw new Error("Owned test server did not respond");
   if (process.env.DMV_API_ONLY === "1") {
     const sessionCookie = (id) => "sb-127-auth-token=base64-" + Buffer.from(JSON.stringify({access_token:token(id),refresh_token:"fixture-refresh",expires_at:4102444800,token_type:"bearer",user:{id}})).toString("base64url");
     for (const [id, expected] of [[null,401],[parent,403],[admin,200],[owner,200]]) {
@@ -890,10 +894,11 @@ try {
   const rosterRead=await context.request.get(origin+"/api/admin/rosters");
   assert.equal(rosterRead.status(),200,await rosterRead.text());
   assert.ok((await rosterRead.json()).teams[0].assignments[0].athlete.headshot_url.includes("/storage/v1/object/sign/"));
-  for(const route of ["/admin/teams","/admin/tryouts","/admin/tryouts/check-in"]){
+  for(const route of ["/admin/teams","/admin/tryouts","/admin/tryouts/check-in?view=payments"]){
     await page.setViewportSize({width:390,height:844});await page.goto(origin+route,{waitUntil:"networkidle"});
     if (route === "/admin/tryouts") await page.getByRole("button", { name: "Show player cards" }).click();
-    const photo=page.getByRole("img",{name:"Sam Example",exact:true}).first();await photo.waitFor();await photo.evaluate(img=>img.decode());
+    const photo=page.getByRole("img",{name:"Sam Example",exact:true}).first();
+    await photo.waitFor().catch(error => { throw new Error("Athlete photo missing on " + route, { cause: error }); });await photo.evaluate(img=>img.decode());
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,route+" admin mobile overflow");
   }
   console.log("ADMIN PHOTOS PASS: roster API uses existing headshot_path, returns signed URLs, and protected roster/tryout/check-in images decode at mobile width.");
