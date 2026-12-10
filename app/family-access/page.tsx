@@ -148,12 +148,18 @@ async function requestLink(email: string, dob: string) {
         const bucket = Math.floor(Date.now() / 900000);
         const { error } = await admin.from("family_link_requests").insert({ email, bucket });
         if (error?.code === "23505") result = "rate_limited";
-        if (error) throw new Error("Unable to record setup request");
+        if (error && error.code !== "23505") throw new Error("Unable to record setup request");
         if (!error) {
+          let stage = "link_generation";
+          let release = true;
+          try {
           const { data, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email });
           if (linkError || !data?.properties?.hashed_token) throw new Error("Unable to generate family link");
           const link = new URL("https://www.dmvattack.com/family-access");
           link.searchParams.set("token", data.properties.hashed_token);
+          stage = "email_delivery";
+          // Ambiguous transport failures may have delivered mail; retain the throttle.
+          release = false;
           const response = await fetch("https://api.resend.com/emails", {
             method: "POST",
             headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -163,13 +169,23 @@ async function requestLink(email: string, dob: string) {
             }),
           });
           if (!response.ok) {
-            // Resend rejected the send. Let the family retry without waiting for the request window.
-            const { error: releaseError } = await admin.from("family_link_requests").delete()
-              .eq("email", email).eq("bucket", bucket);
-            if (releaseError) console.error("Family portal could not release failed setup request");
+            // Only definite client rejection permits an immediate retry; retain throttle for 429/5xx.
+            release = response.status >= 400 && response.status < 500 && response.status !== 429;
             console.error("Family portal setup email rejected", { status: response.status });
             result = "unavailable";
           } else result = "sent";
+          } catch {
+            console.error("Family portal setup failed", { stage });
+          } finally {
+            if (release) {
+              try {
+                const { error: releaseError } = await admin.from("family_link_requests").delete().eq("email", email).eq("bucket", bucket);
+                if (releaseError) console.error("Family portal could not release failed setup request");
+              } catch {
+                console.error("Family portal could not release failed setup request");
+              }
+            }
+          }
         }
       }
     } catch {
