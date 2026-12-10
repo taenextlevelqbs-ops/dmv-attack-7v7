@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createClient as serviceClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import FamilyInfoIntake from "./FamilyInfoIntake";
 
 export const dynamic = "force-dynamic";
 const testEmail = "takwancrewsnaylor@yahoo.com";
@@ -393,7 +394,7 @@ export default async function FamilyAccess({ searchParams }: {
       </form> : <p>This jersey test link has expired.</p> : token ? <form action={confirmLink}>
         <input type="hidden" name="token" value={token} />
         <button className={button}>Continue to sign in</button>
-      </form> : !user ? <form action={passwordLogin} className="grid gap-3">
+      </form> : !user ? <><FamilyInfoIntake /><details className="rounded-xl border border-white/20 p-4"><summary className="cursor-pointer font-semibold text-lime-300">Already have a family portal password? Sign in</summary><form action={passwordLogin} className="mt-4 grid gap-3">
         {setup === "1" && <input type="hidden" name="setup" value="1" />}
         <label className="grid gap-2">Email used on the athlete’s tryout registration
           <input className={field} name="email" type="email" autoComplete="username" maxLength={254} required />
@@ -402,8 +403,8 @@ export default async function FamilyAccess({ searchParams }: {
           <input className={field} name="password" type="password" autoComplete="current-password" maxLength={128} aria-describedby="family-password-help" required />
         </label>
         <p id="family-password-help">First visit or forgot your password? Enter the athlete’s birthdate from registration as eight digits, for example 06011997. We’ll email you a link to create a new password.</p>
-        <button className={button}>Continue</button>
-      </form> : <>
+        <button className={button}>Sign in</button>
+      </form></details></> : <>
         <form action={signOut}><button className="underline">Sign out</button></form>
         {!user.staff && !("danteDemo" in user) && roster.length > 0 && <details open={notice === "setup" || notice === "setup_error"}>
           <summary>Set your family password</summary>
