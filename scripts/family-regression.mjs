@@ -19,7 +19,7 @@ export async function familyRegression({browser, origin, identity, owner, admin,
     await page.getByText('Already have a family portal password? Sign in',{exact:true}).click();
     await page.locator('details input[name=email]').fill(email);
     await page.locator('input[name=password]').fill(password);
-    await page.getByRole('button',{name:'Continue',exact:true}).click();
+    await page.getByRole('button',{name:'Sign in',exact:true}).click();
   };
   const consume = async token => {
     await page.goto(portal+'?token='+token);
