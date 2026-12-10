@@ -62,7 +62,8 @@ export async function familyRegression({browser, origin, identity, owner, admin,
     await page.getByRole('button',{name:'Save password'}).click(); await notice('password_saved');
     assert.equal(fixture.passwordWrites,1);
     await page.getByRole('button',{name:'Sign out'}).click();
-    await page.locator('input[name=email]').waitFor();
+    await page.getByText('Already have a family portal password? Sign in',{exact:true}).click();
+    await page.locator('details input[name=email]').waitFor();
     await consume(token); await notice('expired');
     await login(password); await page.getByRole('heading',{name:fixture.siblings[0],exact:true}).waitFor();
     const first=card(fixture.siblings[0]), second=card(fixture.siblings[1]);
