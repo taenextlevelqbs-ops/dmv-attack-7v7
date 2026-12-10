@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createClient as serviceClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import FamilyInfoIntake from "./FamilyInfoIntake";
 
 export const dynamic = "force-dynamic";
 const testEmail = "takwancrewsnaylor@yahoo.com";
@@ -20,7 +21,9 @@ function danteLinkValid(token: string) {
 }
 
 async function openDanteProfile() {
-  (await cookies()).set(danteCookie, signedDemo("dante:" + danteExpires), {
+  const signature = signedDemo("dante:" + danteExpires);
+  if (!signature) redirect("/family-access?notice=unavailable");
+  (await cookies()).set(danteCookie, signature, {
     httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", expires: new Date(danteExpires),
   });
   redirect("/family-access");
@@ -52,8 +55,9 @@ async function startDanteDemo(form: FormData) {
 const demoCookie = "dmv_family_demo";
 
 function signedDemo(date: string) {
-  return date + "." + createHmac("sha256", process.env.SUPABASE_SECRET_KEY!)
-    .update("dmv-family-demo:" + date).digest("hex");
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  if (!secret) return null;
+  return date + "." + createHmac("sha256", secret).update("dmv-family-demo:" + date).digest("hex");
 }
 
 const tournaments = [
@@ -185,7 +189,8 @@ async function confirmLink(form: FormData) {
 }
 
 async function identity() {
-  if (Date.now() < danteExpires && (await cookies()).get(danteCookie)?.value === signedDemo("dante:" + danteExpires)) {
+  const danteSignature = signedDemo("dante:" + danteExpires);
+  if (danteSignature && Date.now() < danteExpires && (await cookies()).get(danteCookie)?.value === danteSignature) {
     return { email: danteEmail, staff: false, testDob: undefined, danteDemo: true };
   }
   const supabase = await createClient();
@@ -193,7 +198,8 @@ async function identity() {
   if (!user?.email_confirmed_at || !user.email) {
     const date = new Date().toISOString().slice(0, 10);
     const cookie = (await cookies()).get(demoCookie)?.value;
-    return cookie === signedDemo(date) ? { email: testEmail, staff: false, testDob: undefined } : null;
+    const demoSignature = signedDemo(date);
+    return demoSignature && cookie === demoSignature ? { email: testEmail, staff: false, testDob: undefined } : null;
   }
   const { data: profile, error } = await db().from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (error) throw new Error("Unable to verify account role.");
@@ -295,9 +301,12 @@ async function passwordLogin(form: FormData) {
   const demoPassword = typeof birthday === "string" ? birthday.slice(5).replace("-", "") + birthday.slice(0, 4) : null;
   if (demoPassword && password.replaceAll("-", "") === demoPassword && form.get("setup") !== "1") {
     const date = new Date().toISOString().slice(0, 10);
-    (await cookies()).set(demoCookie, signedDemo(date), {
-      httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", maxAge: 86400,
-    });
+    const signature = signedDemo(date);
+    if (signature) {
+      (await cookies()).set(demoCookie, signature, {
+        httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", maxAge: 86400,
+      });
+    }
     redirect("/family-access");
   }
   const client = await createClient();
@@ -342,7 +351,7 @@ export default async function FamilyAccess({ searchParams }: {
   // The server-rendered schedule is evaluated once for this request.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
-  const user = token || invite ? null : await identity();
+  const user = token || invite || !process.env.SUPABASE_SECRET_KEY ? null : await identity();
   const roster = !user ? [] : user.staff ? [...await players(), samplePlayer, dantePlayer] : "danteDemo" in user ? [dantePlayer] : user.email === testEmail
     ? [samplePlayer] : await players(user.email);
   const teams = [...new Set(roster.flatMap((row) => row.teams))].sort();
@@ -393,7 +402,7 @@ export default async function FamilyAccess({ searchParams }: {
       </form> : <p>This jersey test link has expired.</p> : token ? <form action={confirmLink}>
         <input type="hidden" name="token" value={token} />
         <button className={button}>Continue to sign in</button>
-      </form> : !user ? <form action={passwordLogin} className="grid gap-3">
+      </form> : !user ? <><FamilyInfoIntake /><details className="rounded-xl border border-white/20 p-4"><summary className="cursor-pointer font-semibold text-lime-300">Already have a family portal password? Sign in</summary><form action={passwordLogin} className="mt-4 grid gap-3">
         {setup === "1" && <input type="hidden" name="setup" value="1" />}
         <label className="grid gap-2">Email used on the athlete’s tryout registration
           <input className={field} name="email" type="email" autoComplete="username" maxLength={254} required />
@@ -402,8 +411,8 @@ export default async function FamilyAccess({ searchParams }: {
           <input className={field} name="password" type="password" autoComplete="current-password" maxLength={128} aria-describedby="family-password-help" required />
         </label>
         <p id="family-password-help">First visit or forgot your password? Enter the athlete’s birthdate from registration as eight digits, for example 06011997. We’ll email you a link to create a new password.</p>
-        <button className={button}>Continue</button>
-      </form> : <>
+        <button className={button}>Sign in</button>
+      </form></details></> : <>
         <form action={signOut}><button className="underline">Sign out</button></form>
         {!user.staff && !("danteDemo" in user) && roster.length > 0 && <details open={notice === "setup" || notice === "setup_error"}>
           <summary>Set your family password</summary>
