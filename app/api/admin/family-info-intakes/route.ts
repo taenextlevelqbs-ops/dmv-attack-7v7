@@ -34,8 +34,8 @@ export async function GET() {
       .select("tryout_submission_id,teams!inner(name,age_group,season)")
       .eq("teams.season", "2027").in("roster_status", ["ACCEPTED", "ACTIVE"]);
     if (assignmentError) throw assignmentError;
-    const ids = [...new Set((assignments ?? []).map((row: any) => row.tryout_submission_id))];
-    let roster: any[] = [];
+    const ids = [...new Set((assignments ?? []).map((row) => row.tryout_submission_id))];
+    let roster: { id: string; athlete_first_name: string; athlete_last_name: string; date_of_birth: string; age_group: string }[] = [];
     if (ids.length) {
       const { data: players, error: playerError } = await admin.from("tryout_submissions")
         .select("id,athlete_first_name,athlete_last_name,date_of_birth,age_group")
