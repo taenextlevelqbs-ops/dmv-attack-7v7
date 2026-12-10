@@ -10,6 +10,7 @@ type Candidate = {
   parent_guardian_name:string|null; parent_email:string|null; status:string; communication_consent:boolean;
 };
 type Assignment={tryout_submission_id:string;team_id:string;roster_status:string};
+type JerseyRow={registration_id:string;choices:number[]|null;jersey_size:string|null};
 function adminClient() {
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,secret=process.env.SUPABASE_SECRET_KEY;
  if(!url || !secret)throw new Error("Missing server settings");
@@ -22,7 +23,7 @@ async function checkStaff() {
  const {data:profile,error}=await session.from("profiles").select("role").eq("id",user.id).maybeSingle();
  return !error && profile && ["OWNER","ADMIN"].includes(profile.role) ? user : null;
 }
-async function audience(admin:ReturnType<typeof adminClient>,division:string,teamId:string|null){
+async function audience(admin:ReturnType<typeof adminClient>,division:string,teamId:string|null,submissionFilter:"all"|"missing_jersey"){
  const {data:athletes,error:athleteError}=await admin.from("tryout_submissions")
    .select("id,age_group,athlete_first_name,athlete_last_name,parent_guardian_name,parent_email,status,communication_consent")
    .eq("age_group",division).eq("status","ACCEPTED").eq("communication_consent",true).limit(1000);
@@ -32,8 +33,19 @@ async function audience(admin:ReturnType<typeof adminClient>,division:string,tea
  if(assignmentError)throw assignmentError;
  const matching=(athletes??[] as Candidate[]).filter(a=>!teamId ||
    (assignments??[] as Assignment[]).some(t=>t.tryout_submission_id===a.id && t.team_id===teamId && ["ACCEPTED","ACTIVE"].includes(t.roster_status)));
+ let selected=matching;
+ if(submissionFilter==="missing_jersey" && matching.length){
+  const {data:jerseys,error:jerseyError}=await admin.from("family_jersey_choices")
+   .select("registration_id,choices,jersey_size").in("registration_id",matching.map(a=>a.id));
+  if(jerseyError)throw jerseyError;
+  const saved=new Map((jerseys??[] as JerseyRow[]).map(j=>[j.registration_id,j]));
+  selected=matching.filter(a=>{
+   const jersey=saved.get(a.id);
+   return !jersey || jersey.choices?.length!==3 || !jersey.jersey_size?.trim();
+  });
+ }
  const emails=new Map<string,{email:string;athletes:string[]}>();
- for(const a of matching) {
+ for(const a of selected) {
   const email=String(a.parent_email??"").trim().toLowerCase();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))continue;
   const item=emails.get(email)??{email,athletes:[]};
@@ -56,13 +68,14 @@ export async function GET(request:Request){
   const params=new URL(request.url).searchParams;
   const previewGroup=params.get("age_group");
   const previewTeam=params.get("team_id");
+  const submissionFilter=params.get("submission_filter")==="missing_jersey"?"missing_jersey":"all";
   if(previewGroup && !groups.includes(previewGroup))return NextResponse.json({error:"Invalid division"},{status:400});
   if(previewTeam && (!previewGroup || !teams.some(t=>t.id===previewTeam && t.age_group===previewGroup)))return NextResponse.json({error:"Invalid team"},{status:400});
   if(previewGroup){
-   const recipients=await audience(admin,previewGroup,previewTeam);
-   return NextResponse.json({recipients,digest:await digestAudience(recipients)},{headers:{"Cache-Control":"private, no-store"}});
+   const recipients=await audience(admin,previewGroup,previewTeam,submissionFilter);
+   return NextResponse.json({recipients,submission_filter:submissionFilter,digest:await digestAudience(recipients)},{headers:{"Cache-Control":"private, no-store"}});
   }
-  const result=await Promise.all(groups.map(async age_group=>({age_group,recipients:await audience(admin,age_group,null)})));
+  const result=await Promise.all(groups.map(async age_group=>({age_group,recipients:await audience(admin,age_group,null,"all")})));
   const {data:history,error:historyError}=await admin.from("family_update_campaigns")
     .select("id,age_group,team_id,subject,recipient_count,sent_count,failed_count,created_at")
     .order("created_at",{ascending:false}).limit(20);
@@ -78,6 +91,7 @@ export async function POST(request:Request){
   const body=await request.json();
   const group=String(body.age_group??"").toUpperCase();
   const teamId=typeof body.team_id==="string" && body.team_id?body.team_id:null;
+  const submissionFilter=body.submission_filter==="missing_jersey"?"missing_jersey":"all";
   const subject=String(body.subject??"").trim(),message=String(body.message??"").trim();
   if(!groups.includes(group)||subject.length<4||subject.length>150||message.length<10||message.length>5000)
    return NextResponse.json({error:"Choose an age group and enter a valid subject and message."},{status:400});
@@ -88,8 +102,8 @@ export async function POST(request:Request){
   }
   if(process.env.DMV_ATTACK_DECISION_EMAILS_ENABLED!=="true"||!process.env.RESEND_API_KEY||!process.env.DMV_ATTACK_EMAIL_FROM)
    return NextResponse.json({error:"Email delivery is not configured"},{status:503});
-  const recipients=await audience(admin,group,teamId);
-  if(!recipients.length)return NextResponse.json({error:"No accepted families with email consent are in this group."},{status:400});
+  const recipients=await audience(admin,group,teamId,submissionFilter);
+  if(!recipients.length)return NextResponse.json({error:submissionFilter==="missing_jersey"?"No accepted families missing jersey choices or size are in this group.":"No accepted families with email consent are in this group."},{status:400});
   if(recipients.length>100)return NextResponse.json({error:"This group has more than 100 families. Contact an administrator to split the mailing."},{status:400});
   // A preview digest must match the exact on-screen set of recipients before sending.
   const digest=await digestAudience(recipients);
@@ -130,8 +144,8 @@ export async function POST(request:Request){
   return NextResponse.json({campaign_id:campaign.id,recipient_count:recipients.length,sent,failed},{headers:{"Cache-Control":"private,no-store"}});
  }catch(error){console.error("Send family update failed:",error);return NextResponse.json({error:"Unable to complete team update; review campaign history before retrying."},{status:500});}
 }
-async function digestAudience(recipients:{email:string}[]){
- const encoded=new TextEncoder().encode(recipients.map(r=>r.email).join("\n"));
+async function digestAudience(recipients:{email:string;athletes:string[]}[]){
+ const encoded=new TextEncoder().encode(recipients.map(r=>`${r.email}\t${[...r.athletes].sort().join("\t")}`).sort().join("\n"));
  const hash=await crypto.subtle.digest("SHA-256",encoded);
  return Array.from(new Uint8Array(hash)).map(x=>x.toString(16).padStart(2,"0")).join("");
 }
