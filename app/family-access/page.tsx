@@ -21,7 +21,9 @@ function danteLinkValid(token: string) {
 }
 
 async function openDanteProfile() {
-  (await cookies()).set(danteCookie, signedDemo("dante:" + danteExpires), {
+  const signature = signedDemo("dante:" + danteExpires);
+  if (!signature) redirect("/family-access?notice=unavailable");
+  (await cookies()).set(danteCookie, signature, {
     httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", expires: new Date(danteExpires),
   });
   redirect("/family-access");
@@ -53,8 +55,9 @@ async function startDanteDemo(form: FormData) {
 const demoCookie = "dmv_family_demo";
 
 function signedDemo(date: string) {
-  return date + "." + createHmac("sha256", process.env.SUPABASE_SECRET_KEY!)
-    .update("dmv-family-demo:" + date).digest("hex");
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  if (!secret) return null;
+  return date + "." + createHmac("sha256", secret).update("dmv-family-demo:" + date).digest("hex");
 }
 
 const tournaments = [
@@ -186,7 +189,8 @@ async function confirmLink(form: FormData) {
 }
 
 async function identity() {
-  if (Date.now() < danteExpires && (await cookies()).get(danteCookie)?.value === signedDemo("dante:" + danteExpires)) {
+  const danteSignature = signedDemo("dante:" + danteExpires);
+  if (danteSignature && Date.now() < danteExpires && (await cookies()).get(danteCookie)?.value === danteSignature) {
     return { email: danteEmail, staff: false, testDob: undefined, danteDemo: true };
   }
   const supabase = await createClient();
@@ -194,7 +198,8 @@ async function identity() {
   if (!user?.email_confirmed_at || !user.email) {
     const date = new Date().toISOString().slice(0, 10);
     const cookie = (await cookies()).get(demoCookie)?.value;
-    return cookie === signedDemo(date) ? { email: testEmail, staff: false, testDob: undefined } : null;
+    const demoSignature = signedDemo(date);
+    return demoSignature && cookie === demoSignature ? { email: testEmail, staff: false, testDob: undefined } : null;
   }
   const { data: profile, error } = await db().from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (error) throw new Error("Unable to verify account role.");
@@ -296,9 +301,12 @@ async function passwordLogin(form: FormData) {
   const demoPassword = typeof birthday === "string" ? birthday.slice(5).replace("-", "") + birthday.slice(0, 4) : null;
   if (demoPassword && password.replaceAll("-", "") === demoPassword && form.get("setup") !== "1") {
     const date = new Date().toISOString().slice(0, 10);
-    (await cookies()).set(demoCookie, signedDemo(date), {
-      httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", maxAge: 86400,
-    });
+    const signature = signedDemo(date);
+    if (signature) {
+      (await cookies()).set(demoCookie, signature, {
+        httpOnly: true, secure: true, sameSite: "lax", path: "/family-access", maxAge: 86400,
+      });
+    }
     redirect("/family-access");
   }
   const client = await createClient();
