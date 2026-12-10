@@ -51,7 +51,7 @@ export default function FamilyIntakesAdmin() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  // This effect starts an async fetch; state updates happen only after the request resolves.\n  // eslint-disable-next-line react-hooks/set-state-in-effect\n  useEffect(() => { void load(); }, [load]);
 
   async function update(row: Intake, status: Intake["review_status"]) {
     setBusy(row.id);
