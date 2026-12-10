@@ -11,7 +11,7 @@ export default function FamilyUpdatesAdmin({initialMissingJerseyOnly=false}:{ini
  const [group,setGroup]=useState("12U"),[team,setTeam]=useState("");
  const [missingJerseyOnly,setMissingJerseyOnly]=useState(initialMissingJerseyOnly);
  const [recipients,setRecipients]=useState<Recipient[]>([]),[digest,setDigest]=useState("");
- const [subject,setSubject]=useState(""),[message,setMessage]=useState("");
+ const [subject,setSubject]=useState(initialMissingJerseyOnly?"Reminder: DMV Attack jersey choices and size":""),[message,setMessage]=useState(initialMissingJerseyOnly?"Hi DMV Attack families,\n\nIf you have not already done so, please sign in to the Family Portal and submit your athlete’s three ranked jersey number choices and jersey size: https://www.dmvattack.com/family-access\n\nIf you have already submitted everything, thank you—no further action is needed. If you have trouble signing in or saving the form, reply to this email with your athlete’s name and we’ll help.\n\nThank you,\nDMV Attack Coaching Staff":"");
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[result,setResult]=useState("");
  const [previewLoading,setPreviewLoading]=useState(false);
  const chosen=useMemo(()=>groups.find(g=>g.age_group===group),[groups,group]);
