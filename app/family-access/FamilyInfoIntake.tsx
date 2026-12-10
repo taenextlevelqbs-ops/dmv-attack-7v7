@@ -20,6 +20,7 @@ export default function FamilyInfoIntake() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     setBusy(true);
     setMessage("");
     const form = new FormData(event.currentTarget);
@@ -33,7 +34,7 @@ export default function FamilyInfoIntake() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "We couldn’t save your information. Please try again.");
       setMessage(result.message || "Information saved for coach review.");
-      event.currentTarget.reset();
+      formElement.reset();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "We couldn’t save your information. Please try again.");
     } finally {
@@ -53,7 +54,7 @@ export default function FamilyInfoIntake() {
       <label className="grid gap-2">Athlete’s last name
         <input className={field} name="last_name" autoComplete="family-name" maxLength={60} required />
       </label>
-      <label className="grid gap-2">Email to use for family updates
+      <label className="grid gap-2">Email used on tryout registration (or your best email for updates)
         <input className={field} name="contact_email" type="email" autoComplete="email" maxLength={254} required />
       </label>
       <label className="grid gap-2">Athlete’s date of birth
