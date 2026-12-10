@@ -8,9 +8,16 @@ export async function familyRegression({browser, origin, identity, owner, admin,
   const portal = origin + '/family-access';
   const card = name => page.locator('section').filter({has:page.getByRole('heading',{name,exact:true})}).filter({has:page.getByRole('heading',{level:2,name,exact:true})});
   const notice = async value => { await page.waitForURL(url=>url.searchParams.get('notice')===value); };
+  let intakePayload = null;
+  await page.route('**/api/family-info-intake', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    intakePayload = route.request().postDataJSON();
+    return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({message:'Information saved for coach review.'})});
+  });
   const login = async (password, email = fixture.email) => {
     await page.goto(portal);
-    await page.locator('input[name=email]').fill(email);
+    await page.getByText('Already have a family portal password? Sign in',{exact:true}).click();
+    await page.locator('details input[name=email]').fill(email);
     await page.locator('input[name=password]').fill(password);
     await page.getByRole('button',{name:'Continue',exact:true}).click();
   };
@@ -19,6 +26,17 @@ export async function familyRegression({browser, origin, identity, owner, admin,
     await page.getByRole('button',{name:'Continue to sign in'}).click();
   };
   try {
+    await page.goto(portal);
+    await page.getByLabel('Athlete’s first name').fill('Portal');
+    await page.getByLabel('Athlete’s last name').fill('Fixture');
+    await page.getByLabel('Email used on tryout registration (or your best email for updates)').fill('fixture@example.invalid');
+    await page.getByLabel('Athlete’s date of birth').fill('2012-01-02');
+    await page.getByLabel('Age group').selectOption('14U');
+    for (const [rank, number] of [4, 9, 12].entries()) await page.getByLabel('Choice '+(rank+1)).fill(String(number));
+    await page.getByLabel('Jersey size').selectOption('AM');
+    await page.getByRole('button',{name:'Save athlete information'}).click();
+    await page.getByText('Information saved for coach review.',{exact:true}).waitFor();
+    assert.deepEqual(intakePayload, {first_name:'Portal',last_name:'Fixture',contact_email:'fixture@example.invalid',date_of_birth:'2012-01-02',age_group:'14U',choice1:'4',choice2:'9',choice3:'12',jersey_size:'AM',website:''});
     await login('01022014'); await notice('unavailable');
     await login(fixture.birthdate, 'unknown@example.invalid'); await notice('unavailable');
     assert.equal(fixture.sent.length, 0);
