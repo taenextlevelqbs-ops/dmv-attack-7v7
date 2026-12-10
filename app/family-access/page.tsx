@@ -351,7 +351,7 @@ export default async function FamilyAccess({ searchParams }: {
   // The server-rendered schedule is evaluated once for this request.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
-  const user = token || invite ? null : await identity();
+  const user = token || invite || !process.env.SUPABASE_SECRET_KEY ? null : await identity();
   const roster = !user ? [] : user.staff ? [...await players(), samplePlayer, dantePlayer] : "danteDemo" in user ? [dantePlayer] : user.email === testEmail
     ? [samplePlayer] : await players(user.email);
   const teams = [...new Set(roster.flatMap((row) => row.teams))].sort();
