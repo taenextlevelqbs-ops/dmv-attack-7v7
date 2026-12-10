@@ -80,6 +80,7 @@ export default function SeasonWorkspace({ name, owner, directory = false, jersey
   }, [data, directory, search, division, team, position, status, path, submittedOnly, sort, rosterByRegistration]);
   const accepted = data?.assignments ? new Set(data.assignments.filter(a=>a.roster_status==="ACCEPTED").map(a=>a.tryout_submission_id)).size : null;
   const actions = [
+    ["Site operations", "Application status and release information", "/admin/operations"],
     ["Athlete directory", "All registration paths, headshots and linked profiles", "/admin/athletes"],
     ["Check in / walk-up", "Record attendance or register an arriving athlete", "/admin/tryouts/check-in"],
     ["Review & accept", "Review an athlete, make an offer and assign a team", "/admin/tryouts"],
@@ -95,7 +96,7 @@ export default function SeasonWorkspace({ name, owner, directory = false, jersey
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4 py-7">
         <div><p className="text-[10px] font-black uppercase tracking-[0.22em] text-lime-400">2027 season · {owner ? "Owner" : "Admin"}</p><h1 className="mt-2 text-3xl font-black uppercase tracking-tight sm:text-5xl">{jerseys ? "Jersey submissions" : directory ? "Athlete directory" : "Command Center"}</h1><p className="mt-3 text-sm text-white/60">{jerseys ? "Completed jersey choices and sizes. Refreshes every minute." : directory ? "One directory for tryout, guaranteed-play, walk-up and invited registrations." : `Welcome back, ${name}. Run the season from your existing DMV Attack account.`}</p></div>
-        <button className={button} disabled={loading} onClick={()=>{setLoading(true); setError(""); void load();}}>{loading ? "Loading records…" : "Refresh records"}</button>
+        <div className="flex flex-wrap gap-2">{jerseys&&<Link className={button} href="/admin/family-updates?filter=missing_jersey">Email families missing jersey info</Link>}<button className={button} disabled={loading} onClick={()=>{setLoading(true); setError(""); void load();}}>{loading ? "Loading records…" : "Refresh records"}</button></div>
       </div>
       <nav aria-label="Season workspace" className="mb-6 flex gap-2 overflow-x-auto pb-2">{[["Overview","/admin"],["Athletes","/admin/athletes"],["Rosters","/admin/teams"],["Attendance","/admin/tryouts/check-in"],["Families","/admin/families"],["Email groups","/admin/family-updates"]].map(([label,href])=><Link key={href} href={href} className={button+" shrink-0"}>{label}</Link>)}</nav>
       {error && <div role="alert" className="mb-5 rounded-xl border border-red-400/40 p-4 text-sm text-red-200">{error} No records are shown until the connection succeeds.</div>}

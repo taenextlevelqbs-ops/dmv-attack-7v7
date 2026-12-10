@@ -24,14 +24,17 @@ export default function OfferPanel({
   availableTeams?: Team[];
   status?: string;
 }) {
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [fetchedTeams, setTeams] = useState<Team[]>([]);
   const [teamId, setTeamId] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [fetchingTeams, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
 
+  const teams = availableTeams ?? fetchedTeams;
+  const loading = !availableTeams && fetchingTeams;
+
   useEffect(() => {
-    if (availableTeams) { setTeams(availableTeams); setLoading(false); return; }
+    if (availableTeams) return;
     fetch("/api/admin/teams", {
       cache: "no-store",
     })

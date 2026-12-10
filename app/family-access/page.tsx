@@ -65,14 +65,14 @@ const tournaments = [
   { dates: "May 1–2", name: "National Championship", location: "Indianapolis, IN", ends: "2027-05-03T00:00:00-04:00" },
 ];
 
-function FamilySchedule({ teams }: { teams: string[] }) {
+function FamilySchedule({ teams, now }: { teams: string[]; now: number }) {
   const practiceTimes = [...new Set(teams.flatMap(name => {
     if (/^(12U|14U)\b/i.test(name)) return ["2:00–3:00 p.m."];
     if (/^(15U|18U)\b/i.test(name)) return ["3:00–4:15 p.m."];
     return [];
   }))];
-  const showPractice = practiceTimes.length > 0 && Date.now() < Date.parse("2026-12-20T16:15:00-05:00");
-  const upcoming = tournaments.filter(event => Date.now() < Date.parse(event.ends));
+  const showPractice = practiceTimes.length > 0 && now < Date.parse("2026-12-20T16:15:00-05:00");
+  const upcoming = tournaments.filter(event => now < Date.parse(event.ends));
   return <div className="space-y-4">
     <section className="space-y-1 rounded-lg border border-white/20 bg-white/5 p-4">
       <h3 className="font-bold text-lime-300">Next practice</h3>
@@ -130,20 +130,21 @@ async function players(email?: string) {
 async function requestLink(email: string, dob: string) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.DMV_ATTACK_EMAIL_FROM || "DMV Attack 7v7 <notifications@dmvattack.com>";
-  if (!key) redirect("/family-access?notice=unavailable");
-  if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  let result: "sent" | "rate_limited" | "unavailable" = "unavailable";
+  if (key && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     try {
       const admin = db();
       const ids = (await players(email)).map(row => row.id);
       const { data: matches, error: birthdayError } = ids.length && /^\d{4}-\d{2}-\d{2}$/.test(dob)
-        ? await admin.from("tryout_submissions").select("id").in("id", ids).or(`date_of_birth.eq.${dob},date_of_birth.is.null`).limit(1)
+        ? await admin.from("tryout_submissions").select("id").in("id", ids).eq("date_of_birth", dob).limit(1)
         : { data: [], error: null };
       if (birthdayError) throw new Error("Unable to verify birthday");
       const eligible = email === testEmail || Boolean(matches?.length);
       if (eligible) {
         const bucket = Math.floor(Date.now() / 900000);
         const { error } = await admin.from("family_link_requests").insert({ email, bucket });
-        if (error && error.code !== "23505") throw new Error("Unable to record setup request");
+        if (error?.code === "23505") result = "rate_limited";
+        if (error) throw new Error("Unable to record setup request");
         if (!error) {
           const { data, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email });
           if (linkError || !data?.properties?.hashed_token) throw new Error("Unable to generate family link");
@@ -163,14 +164,15 @@ async function requestLink(email: string, dob: string) {
               .eq("email", email).eq("bucket", bucket);
             if (releaseError) console.error("Family portal could not release failed setup request");
             console.error("Family portal setup email rejected", { status: response.status });
-          }
+            result = "unavailable";
+          } else result = "sent";
         }
       }
     } catch {
       console.error("Family portal link request failed");
     }
   }
-  redirect("/family-access?notice=requested");
+  redirect(`/family-access?notice=${result}`);
 }
 
 async function confirmLink(form: FormData) {
@@ -337,6 +339,9 @@ export default async function FamilyAccess({ searchParams }: {
   searchParams: Promise<{ token?: string; invite?: string; notice?: string; team?: string; setup?: string }>;
 }) {
   const { token, invite, notice, team, setup } = await searchParams;
+  // The server-rendered schedule is evaluated once for this request.
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
   const user = token || invite ? null : await identity();
   const roster = !user ? [] : user.staff ? [...await players(), samplePlayer, dantePlayer] : "danteDemo" in user ? [dantePlayer] : user.email === testEmail
     ? [samplePlayer] : await players(user.email);
@@ -362,6 +367,7 @@ export default async function FamilyAccess({ searchParams }: {
     registration_changed: "The birthdate did not match the current registration. Review the details and try again.",
     registration_error: "Unable to save your confirmation. Please try again.",
     requested: "Check your inbox and spam for “Sign in to your DMV Attack Family Portal.” If no link arrives, check the registration email and birthdate, then try again. For help, contact dmvattack@gmail.com.",
+    rate_limited: "A setup link was already requested recently. Check the registration email inbox and spam folder before trying again.",
     unavailable: "Email sign-in is temporarily unavailable.",
     expired: "This sign-in link expired or was already used. Request another link below.",
     invalid: "Choose a jersey size and three different numbers from 0 to 99.",
@@ -437,7 +443,7 @@ export default async function FamilyAccess({ searchParams }: {
                 <a className="underline" href="mailto:dmvattack@gmail.com?subject=DMV%20Attack%20registration%20correction">Request a correction</a>
               </>}
             </section>}
-            {!user.staff && <FamilySchedule teams={row.teams} />}
+            {!user.staff && <FamilySchedule teams={row.teams} now={now} />}
             {user.staff === false && !("danteDemo" in user) && user.email !== testEmail && <details>
               <summary className="cursor-pointer font-bold text-lime-300">Complete player profile</summary>
               <form action={savePlayerProfile} className="mt-3 grid gap-3">

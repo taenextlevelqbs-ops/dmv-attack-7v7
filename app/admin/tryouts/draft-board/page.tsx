@@ -105,9 +105,9 @@ export default function TryoutDraftBoard() {
   }, []);
   useEffect(() => {
     if (busy) return;
-    void load();
+    const initial = window.setTimeout(() => void load(), 0);
     const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 5000);
-    return () => { ++version.current; window.clearInterval(timer); };
+    return () => { ++version.current; window.clearTimeout(initial); window.clearInterval(timer); };
   }, [busy, load]);
   const team = draftTeams.find(item => item.id === teamId) ?? draftTeams[0];
   const official12U = board?.officialTeams.find(item => item.age_group === "12U");

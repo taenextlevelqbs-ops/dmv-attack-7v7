@@ -1,0 +1,92 @@
+// Run against the owned browser-smoke server only. No external navigation.
+import assert from 'node:assert/strict';
+export async function familyRegression({browser, origin, identity, owner, admin, fixture}) {
+  assert.equal(origin, 'http://127.0.0.1:4470');
+  const context = await browser.newContext({serviceWorkers:'block'});
+  await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const page = await context.newPage();
+  const portal = origin + '/family-access';
+  const card = name => page.locator('section').filter({has:page.getByRole('heading',{name,exact:true})}).filter({has:page.getByRole('heading',{level:2,name,exact:true})});
+  const notice = async value => { await page.waitForURL(url=>url.searchParams.get('notice')===value); };
+  const login = async (password, email = fixture.email) => {
+    await page.goto(portal);
+    await page.locator('input[name=email]').fill(email);
+    await page.locator('input[name=password]').fill(password);
+    await page.getByRole('button',{name:'Continue',exact:true}).click();
+  };
+  const consume = async token => {
+    await page.goto(portal+'?token='+token);
+    await page.getByRole('button',{name:'Continue to sign in'}).click();
+  };
+  try {
+    await login('01022014'); await notice('unavailable');
+    await login(fixture.birthdate, 'unknown@example.invalid'); await notice('unavailable');
+    assert.equal(fixture.sent.length, 0);
+    fixture.rejectNextEmail();
+    await login(fixture.birthdate); await notice('unavailable');
+    assert.equal(fixture.sent.length,1); assert.equal(fixture.requests.size,0);
+    await login(fixture.birthdate); await notice('sent');
+    assert.equal(fixture.sent.length,2); assert.equal(fixture.requests.size,1);
+    await login(fixture.birthdate); await notice('rate_limited');
+    assert.equal(fixture.sent.length,2,'successful request is throttled');
+    await consume(fixture.expiredToken); await notice('expired');
+    const token = fixture.sent.at(-1).token;
+    await consume(token); await notice('setup');
+    for(const name of fixture.siblings) await page.getByRole('heading',{name,exact:true}).waitFor();
+    assert.equal(await page.getByRole('heading',{name:fixture.outsider,exact:true}).count(),0);
+    const password = 'Synthetic-password-2027!';
+    await page.getByLabel('New password (12 characters minimum)').fill(password);
+    await page.getByLabel('Confirm password').fill(password+'x');
+    await page.getByRole('button',{name:'Save password'}).click(); await notice('setup_error');
+    assert.equal(fixture.passwordWrites,0);
+    await page.getByLabel('New password (12 characters minimum)').fill(password);
+    await page.getByLabel('Confirm password').fill(password);
+    await page.getByRole('button',{name:'Save password'}).click(); await notice('password_saved');
+    assert.equal(fixture.passwordWrites,1);
+    await page.getByRole('button',{name:'Sign out'}).click();
+    await page.locator('input[name=email]').waitFor();
+    await consume(token); await notice('expired');
+    await login(password); await page.getByRole('heading',{name:fixture.siblings[0],exact:true}).waitFor();
+    const first=card(fixture.siblings[0]), second=card(fixture.siblings[1]);
+    await first.locator('input[name=dob]').evaluate(input => { input.value = '2000-01-01'; });
+    await first.getByRole('button',{name:'Confirm email and birthdate'}).click(); await notice('registration_changed');
+    assert.equal(fixture.confirmations.size, 0);
+    await first.getByRole('button',{name:'Confirm email and birthdate'}).click(); await notice('registration_confirmed');
+    await first.getByLabel('Choice 1').fill('7');
+    await first.getByLabel('Choice 2').fill('7');
+    await first.getByLabel('Choice 3').fill('23');
+    await first.getByLabel('Jersey size').selectOption('AM');
+    await first.getByRole('button',{name:'Save jersey choices'}).click(); await notice('invalid');
+    assert.equal(fixture.jerseys.size, 0);
+    for(const [i,n] of [7,12,23].entries()) await first.getByLabel('Choice '+(i+1)).fill(String(n));
+    await first.getByLabel('Jersey size').selectOption('AM');
+    await first.getByRole('button',{name:'Save jersey choices'}).click(); await notice('jersey_saved');
+    assert.equal(new URL(page.url()).hash,'#jersey-'+fixture.firstId);
+    await page.reload();
+    await first.getByText('Jersey choices saved. Your coaches can see your ranked numbers and size.',{exact:true}).waitFor();
+    assert.equal(await second.getByText('Jersey choices saved.',{exact:false}).count(),0);
+    assert.deepEqual(fixture.jerseys.get(fixture.firstId).choices,[7,12,23]);
+    assert.equal(fixture.jerseys.get(fixture.firstId).jersey_size,'AM');
+    assert.equal(fixture.jerseys.size,1);
+    assert.equal((await context.request.get(origin+'/api/admin/command-center')).status(),403);
+    for(const id of [owner,admin]) {
+      const staff=await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+      await staff.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.fulfill({ status: 204 }));
+      try {
+        await identity(staff,id);
+        const response=await staff.request.get(origin+'/api/admin/command-center');
+        assert.equal(response.status(),200); const data=await response.json();
+        assert.deepEqual(data.problems,[]);
+        const row=data.registrations.find(r=>r.id===fixture.firstId);
+        assert.deepEqual(row.jersey.choices,[7,12,23]); assert.equal(row.jersey.jersey_size,'AM'); assert.ok(row.confirmed_at);
+        assert.equal(data.registrations.find(r=>r.id===fixture.secondId).jersey,null);
+        const mobile = await staff.newPage();
+        await mobile.goto(origin + '/admin/athletes?view=jerseys');
+        await mobile.getByRole('heading', { name: 'Jersey submissions' }).waitFor();
+        await mobile.getByText('1 matching registrations', { exact: true }).waitFor();
+        await mobile.getByText('Adult M', { exact: true }).waitFor();
+        assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      } finally {await staff.close();}
+    }
+  } finally {await context.close();}
+}
