@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DMV Attack Family Info — Preview</title>
+<style>
+:root{--lime:#a7e833;--bg:#050606;--panel:#111313;--line:#292c2d;--muted:#a5a8a8;--white:#f7f8f5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+.preview{background:#24291b;border-bottom:1px solid #596235;color:#e4efc9;text-align:center;padding:9px 14px;font-size:13px;letter-spacing:.03em}
+header{border-bottom:1px solid #202323;padding:18px max(22px,calc((100vw - 960px)/2));display:flex;align-items:center;gap:14px}
+.logo{width:56px;height:56px;border-radius:50%;object-fit:cover;background:#111;border:1px solid #282b2b}.brand{font-weight:800;letter-spacing:.16em;font-size:16px}.brand small{display:block;color:#858a89;font-size:10px;letter-spacing:.28em}
+main{max-width:760px;margin:38px auto;padding:0 20px 60px}
+.kicker{color:var(--lime);font-size:12px;letter-spacing:.2em;font-weight:800}
+h1{font-size:clamp(30px,7vw,46px);line-height:1.05;margin:8px 0 12px;letter-spacing:-.03em}
+.lead{color:#b7bbbb;margin:0 0 25px;font-size:17px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;margin:18px 0}
+h2{font-size:20px;margin:0 0 18px}
+label{display:block;font-weight:650;margin:15px 0 7px}
+input,select{width:100%;background:#080909;border:1px solid #3b3f40;color:var(--white);border-radius:10px;padding:13px 14px;font:inherit}
+input:focus,select:focus{outline:2px solid var(--lime);border-color:transparent}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.grid .full{grid-column:1/-1}
+.hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+.numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.number label{font-size:14px}
+.notice{border-left:3px solid var(--lime);background:#171b11;padding:14px 15px;border-radius:0 10px 10px 0;color:#dce5ce;font-size:14px}
+button{background:var(--lime);border:0;border-radius:11px;padding:14px 20px;width:100%;font-size:16px;font-weight:800;color:#080a04;cursor:pointer;margin-top:18px}
+.info-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.info-row:last-child{border:0}.info-row span:last-child{color:#d0d3d0;text-align:right}
+details{border-top:1px solid var(--line);padding:12px 0}summary{font-weight:700;cursor:pointer;color:var(--lime)}
+ul.schedule{padding-left:20px;color:#d0d3d0;margin:10px 0}.schedule li{padding:5px 0}
+#result{display:none}.result-title{color:var(--lime);font-size:21px;font-weight:800;margin-bottom:6px}
+footer{text-align:center;color:#777e7d;font-size:12px;padding:12px}
+@media(max-width:560px){main{margin:28px auto;padding:0 15px 42px}.card{padding:18px}.grid{grid-template-columns:1fr}.grid .full{grid-column:auto}.info-row{display:block}.info-row span:last-child{display:block;text-align:left;margin-top:2px}}
+</style>
+</head>
+<body>
+<div class="preview">PREVIEW ONLY · This demonstration does not submit or save information</div>
+<header><img class="logo" src="/DMVAttackLOGO.jpeg" alt="DMV Attack logo"><div class="brand">DMV ATTACK<small>7V7 FOOTBALL</small></div></header>
+<main>
+<div class="kicker">FAMILY INFORMATION</div>
+<h1>Complete your athlete’s info</h1>
+<p class="lead">Enter the information below to share jersey preferences and review team details. If something doesn’t match the tryout form, a coach can review it.</p>
+<section class="card" id="form-card">
+<h2>Athlete information</h2>
+<div class="grid">
+<div><label for="first">Athlete first name</label><input id="first" placeholder="First name" autocomplete="given-name"></div>
+<div><label for="last">Athlete last name</label><input id="last" placeholder="Last name" autocomplete="family-name"></div>
+<div><label for="age">Age group</label><select id="age"><option value="">Select age group</option><option>12U</option><option>13U</option><option>14U</option><option>15U</option><option>18U Green</option><option>18U Yellow</option></select></div>
+<div><label for="dob">Athlete date of birth</label><input id="dob" type="date"></div>
+<div class="full"><label for="email">Email used for tryout registration</label><input id="email" type="email" placeholder="Parent or athlete email" autocomplete="email"><p class="hint">If you used a different email at tryouts, enter the best email for a coach to reach you.</p></div>
+</div>
+</section>
+<section class="card">
+<h2>Jersey preferences</h2>
+<div class="numbers">
+<div class="number"><label for="n1">Choice 1</label><input id="n1" inputmode="numeric" placeholder="Number"></div>
+<div class="number"><label for="n2">Choice 2</label><input id="n2" inputmode="numeric" placeholder="Number"></div>
+<div class="number"><label for="n3">Choice 3</label><input id="n3" inputmode="numeric" placeholder="Number"></div>
+</div>
+<label for="size">Jersey size</label><select id="size"><option value="">Select size</option><option>Youth Small</option><option>Youth Medium</option><option>Youth Large</option><option>Youth XL</option><option>Adult Small</option><option>Adult Medium</option><option>Adult Large</option><option>Adult XL</option><option>Adult 2XL</option></select>
+<p class="hint">Jerseys have an athletic, close fit.</p>
+</section>
+<section class="card">
+<h2>Team details</h2>
+<div class="info-row"><span>Practice · Sunday, December 20</span><span id="practice">Choose an age group to see the time</span></div>
+<div class="info-row"><span>Location</span><span>Independence High School · Ashburn, VA</span></div>
+<details open><summary>2027 tournament schedule</summary>
+<ul class="schedule">
+<li>Feb 27–28 · Duel in the DMV · Upper Marlboro, MD</li>
+<li>Mar 13–14 · Music City Mayhem · Murfreesboro, TN</li>
+<li>Mar 20–21 · Football City Clash · Rock Hill, SC</li>
+<li>Apr 3–4 · Virginia Frenzy · Gainesville, VA</li>
+<li>Apr 10–11 · PA Classic · West Bradford Township, PA</li>
+<li>May 1–2 · National Championship · Indianapolis, IN</li>
+</ul><p class="hint">Tournament details may be updated by the coaches.</p></details>
+</section>
+<div class="notice">If your information doesn’t match what was entered at tryouts, that’s okay. A coach can review your details and confirm your athlete’s team. Your information will be marked for coach review.</div>
+<button id="submit">Save information</button>
+<section class="card" id="result"><div class="result-title">Information saved for coach review</div><div>A coach will check the details and confirm your athlete’s team. You don’t need to submit again.</div></section>
+<footer>DMV Attack · Northern Virginia · Development, Competition, Community</footer>
+</main>
+<script>
+const age=document.getElementById('age'), practice=document.getElementById('practice');
+age.addEventListener('change',()=>{const v=age.value;practice.textContent=!v?'Choose an age group to see the time':(['12U','13U','14U'].includes(v)?'2:00–3:00 PM':'3:00–4:15 PM')});
+document.getElementById('submit').addEventListener('click',()=>{document.getElementById('result').style.display='block';document.getElementById('result').scrollIntoView({behavior:'smooth',block:'center'})});
+</script>
+</body></html>
