@@ -25,7 +25,7 @@ export async function familyRegression({browser, origin, identity, owner, admin,
     fixture.rejectNextEmail();
     await login(fixture.birthdate); await notice('unavailable');
     assert.equal(fixture.sent.length,1); assert.equal(fixture.requests.size,0);
-    await login(fixture.birthdate); await notice('requested');
+    await login(fixture.birthdate); await notice('sent');
     assert.equal(fixture.sent.length,2); assert.equal(fixture.requests.size,1);
     await login(fixture.birthdate); await notice('rate_limited');
     assert.equal(fixture.sent.length,2,'successful request is throttled');
