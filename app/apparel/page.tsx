@@ -11,27 +11,6 @@ const featuredGear = [
     note: "Black and white options",
   },
   {
-    name: "DMV ATTACK DryBlend Tee",
-    price: "$25",
-    image: "https://cdn.shopify.com/s/files/1/0719/0626/3196/files/Screenshot2026-11-07at12.54.13AM_48898776-064e-4a03-8d1d-51a1327fb4d3.png?v=1794159669",
-    href: "https://dmvattack.myshopify.com/products/gildan%C2%AE-dryblend%C2%AE-50-cotton-50-poly-t-shirt-1",
-    note: "Everyday team gear",
-  },
-  {
-    name: "DMV ATTACK Fleece Hoodie",
-    price: "$45",
-    image: "https://cdn.shopify.com/s/files/1/0719/0626/3196/files/Screenshot2026-11-07at12.48.21AM.png?v=1794030632",
-    href: "https://dmvattack.myshopify.com/products/gildan%C2%AE-heavy-blend%E2%84%A2-hoodie",
-    note: "Available in multiple colors",
-  },
-  {
-    name: "DMV ATTACK 7″ Training Shorts",
-    price: "$35",
-    image: "https://cdn.shopify.com/s/files/1/0719/0626/3196/files/Screenshot2026-11-07at1.03.53AM.png?v=1794031545",
-    href: "https://dmvattack.myshopify.com/products/sport-tek%C2%AE-posicharge%C2%AE-competitor%E2%84%A2-7-short",
-    note: "Training collection",
-  },
-  {
     name: "DMV ATTACK Trucker Cap",
     price: "$40",
     image: "https://cdn.shopify.com/s/files/1/0719/0626/3196/files/Screenshot2026-11-07at1.19.38AM.png?v=1794032444",
