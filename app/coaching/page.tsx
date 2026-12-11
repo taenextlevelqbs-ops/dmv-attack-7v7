@@ -31,7 +31,7 @@ const staff: Coach[] = [
       "Co-Founder | QB Development | Offensive Development",
 
     school:
-      "QB Coach • Stone Bridge High School",
+      "QB Coach • Stone Bridge High School • Ashburn, Virginia",
 
     photo:
       "/CoachTae.jpeg",
@@ -43,7 +43,7 @@ const staff: Coach[] = [
       "https://www.instagram.com/coachtae3/",
 
     bio:
-      "Former college quarterback and experienced quarterback coach focused on offensive development, quarterback mechanics, football IQ and preparing athletes for the next level.",
+      "Former college quarterback and experienced quarterback coach focused on offensive development, quarterback mechanics, football IQ and preparing athletes for the next level. In 2026, Stone Bridge finished 11–2, went 6–0 in the Potomac District, won its region championship and reached the VHSL Class 5 state semifinals.",
 
     playing: [
       "Loudoun County High School",
@@ -55,7 +55,7 @@ const staff: Coach[] = [
     ],
 
     development: [
-      "Stone Bridge High School • QB Coach",
+      "Stone Bridge High School • QB Coach • 2026: 11–2 overall, 6–0 Potomac District, Region D champion, Class 5 state semifinalist",
       "Coach Tae QB Development",
       "DMV Attack Co-Founder",
       "Quarterback + Offensive Development",
@@ -70,7 +70,7 @@ const staff: Coach[] = [
       "Co-Founder | WR Development | Speed & Performance",
 
     school:
-      "Coach • Independence High School",
+      "Coach • Independence High School • Brambleton, Virginia",
 
     photo:
       "/CoachDante.jpeg",
@@ -82,7 +82,7 @@ const staff: Coach[] = [
       "https://www.instagram.com/dasp_training/",
 
     bio:
-      "Former collegiate and professional wide receiver bringing position development, speed development, agility and athletic performance training, competition and mentorship to DMV Attack athletes.",
+      "Former collegiate and professional wide receiver bringing position development, speed development, agility and athletic performance training, competition and mentorship to DMV Attack athletes. Independence finished 5–6 in 2026, went 3–3 in Cedar Run District play and qualified for the Class 6 region playoffs.",
 
     playing: [
       "Park View High School",
@@ -96,7 +96,7 @@ const staff: Coach[] = [
     ],
 
     development: [
-      "Independence High School • Coach",
+      "Independence High School • Coach • 2026: 5–6 overall, 3–3 Cedar Run District; Class 6 region playoff qualifier",
       "DASP Training",
       "DMV Attack Co-Founder",
       "Next Up NOVA",
@@ -113,7 +113,7 @@ const staff: Coach[] = [
       "Co-Founder | Defensive Backs | Speed & Performance",
 
     school:
-      "Coach • Loudoun Valley High School",
+      "Coach • Loudoun Valley High School • Purcellville, Virginia",
 
     photo:
       "/CoachRoss.jpeg",
@@ -125,7 +125,7 @@ const staff: Coach[] = [
       "https://www.instagram.com/r.a.m_training/",
 
     bio:
-      "Former Division I and professional defensive back bringing high-level football experience, speed development, agility and athletic performance training to DMV Attack.",
+      "Former Division I and professional defensive back bringing high-level football experience, speed development, agility and athletic performance training to DMV Attack. Loudoun Valley finished 9–2 in 2026, won the Dulles District at 4–0 and advanced to the region playoffs.",
 
     playing: [
       "Heritage High School",
@@ -137,7 +137,7 @@ const staff: Coach[] = [
     ],
 
     development: [
-      "Loudoun Valley High School • Coach",
+      "Loudoun Valley High School • Coach • Purcellville, Virginia • 2026: 9–2 overall, 4–0 Dulles District",
       "RAM Training",
       "DMV Attack Co-Founder",
       "Defensive Back Development",
