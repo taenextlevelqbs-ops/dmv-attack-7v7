@@ -13,6 +13,7 @@ type Coach = {
   school: string;
   photo?: string;
   roleLabel?: string;
+  eagerPhoto?: boolean;
   instagram?: string;
   url?: string;
   bio: string;
@@ -148,6 +149,7 @@ const staff: Coach[] = [
     name: "Steve Turner",
     title: "Defensive Backs | Safety Development",
     roleLabel: "Defensive Backs Coach",
+    eagerPhoto: true,
     school: "Defensive Coordinator • Woodbridge High School",
     photo: existsSync(join(process.cwd(), "public", "CoachSteveTurner.jpeg")) ? "/CoachSteveTurner.jpeg" : undefined,
     bio: "Stephen ‘Steve’ Turner is the defensive coordinator at Woodbridge High School. The Vikings finished the 2026 season 9–2 overall and went 6–0 in Cardinal District play. A Gwynn Park High School product from Clinton, Maryland, Turner began his Fairmont State career at linebacker before moving to safety. He wore No. 15 for the Falcons from 2015 to 2018 and played alongside DMV Attack co-founder Tae Crews-Naylor.",
@@ -245,6 +247,7 @@ export default function CoachingPage() {
                   {coach.photo && <Image
                     src={coach.photo}
                     alt={coach.name}
+                    loading={coach.eagerPhoto ? "eager" : undefined}
                     fill
                     sizes="(min-width: 1024px) 360px, 100vw"
                     className="object-cover object-top"
