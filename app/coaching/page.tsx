@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import Link from "next/link";
 import DmvPageHeader from "@/components/dmv-page-header";
 
@@ -9,7 +11,8 @@ type Coach = {
   name: string;
   title: string;
   school: string;
-  photo: string;
+  photo?: string;
+  roleLabel?: string;
   instagram?: string;
   url?: string;
   bio: string;
@@ -187,6 +190,30 @@ const staff: Coach[] = [
     ],
     program: "/big-man",
   },
+  {
+    number: "06",
+    name: "Steve Turner",
+    title: "Defensive Backs | Safety Development",
+    roleLabel: "Defensive Backs Coach",
+    school: "Defensive Coordinator • Woodbridge High School",
+    photo: existsSync(join(process.cwd(), "public", "CoachSteveTurner.jpeg")) ? "/CoachSteveTurner.jpeg" : undefined,
+    bio: "Stephen ‘Steve’ Turner is the defensive coordinator at Woodbridge High School. The Vikings finished the 2026 season 9–2 overall and went 6–0 in Cardinal District play. A Gwynn Park High School product from Clinton, Maryland, Turner began his Fairmont State career at linebacker before moving to safety. He wore No. 15 for the Falcons from 2015 to 2018 and played alongside DMV Attack co-founder Tae Crews-Naylor.",
+    playing: [
+      "Fairmont State University • Safety • No. 15 • 2015–2018",
+      "2017 Don Hansen Honorable Mention All-America",
+      "First Team All-Mountain East • 2016 and 2017",
+      "Don Hansen All-Super Region 1 • Third Team in 2016, First Team in 2017",
+      "2017 • 58 Tackles and 4 Interceptions",
+      "Through November 1, 2018 • 10 Career Interceptions, 225 Return Yards and 2 Touchdowns",
+      "MEC Defensive Player of the Week • 2017 and 2018",
+    ],
+    development: [
+      "Woodbridge High School • Defensive Coordinator",
+      "2026 Woodbridge Vikings • 9–2 Overall, 6–0 in the Cardinal District",
+      "Defensive Back Development",
+      "Safety Play and Coverage Fundamentals",
+    ],
+  },
 ];
 
 export default function CoachingPage() {
@@ -213,22 +240,22 @@ export default function CoachingPage() {
               <div className="grid lg:grid-cols-[360px_1fr]">
 
 
-                <div className="relative min-h-[460px] overflow-hidden">
+                <div className={`relative overflow-hidden ${coach.photo ? "min-h-[460px]" : "min-h-48 bg-lime-400/5"}`}>
 
-                  <Image
+                  {coach.photo && <Image
                     src={coach.photo}
                     alt={coach.name}
                     fill
                     sizes="(min-width: 1024px) 360px, 100vw"
                     className="object-cover object-top"
-                  />
+                  />}
 
                   <div className="absolute inset-0 bg-gradient-to-t from-black via-black/10 to-transparent" />
 
                   <div className="absolute inset-x-0 bottom-0 p-7">
 
                     <div className="text-[10px] font-black uppercase tracking-[0.2em] text-lime-400">
-                      {coach.program ? "Big Man 5v5 Coach" : "Co-Founder"}
+                      {coach.roleLabel ?? (coach.program ? "Big Man 5v5 Coach" : "Co-Founder")}
                     </div>
 
                     <div className="mt-2 flex items-end justify-between">
