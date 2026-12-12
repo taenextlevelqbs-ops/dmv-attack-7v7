@@ -88,7 +88,8 @@ function FamilySchedule({ teams, athlete, now }: { teams: string[]; athlete: str
     if (/^(15U|18U)\b/i.test(name)) return ["15U / 18U · 3:00–4:15 p.m."];
     return [];
   }))];
-  const showPractice = practiceGroups.length > 0;\n  const showDatedPractice = now < Date.parse("2026-12-21T00:00:00-05:00");
+  const showPractice = practiceGroups.length > 0;
+  const showDatedPractice = now < Date.parse("2026-12-21T00:00:00-05:00");
   const upcoming = tournaments.filter(event => now < Date.parse(event.ends));
   return <div id="schedule" className="scroll-mt-6 space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -99,7 +100,8 @@ function FamilySchedule({ teams, athlete, now }: { teams: string[]; athlete: str
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><span className="rounded-full bg-lime-300 px-2.5 py-1 text-[10px] font-black uppercase text-black">Next practice</span>
           <h4 className="mt-3 text-lg font-black">{showDatedPractice ? "Sunday, December 20" : "Sunday practice window"}</h4>
-          <p className="mt-1 text-sm text-white/70">{practiceGroups.join(" · ")}</p>\n          {!showDatedPractice && <p className="mt-2 text-xs text-white/50">The next practice date will be confirmed by coaches. Practice dates may shift around tournament weekends or weather.</p>}
+          <p className="mt-1 text-sm text-white/70">{practiceGroups.join(" · ")}</p>
+          {!showDatedPractice && <p className="mt-2 text-xs text-white/50">The next practice date will be confirmed by coaches. Practice dates may shift around tournament weekends or weather.</p>}
           <p className="mt-2 text-sm text-white/60">Weather permitting · Independence High School</p>
           <a className="mt-2 inline-block text-sm text-lime-200 underline underline-offset-4" href="https://www.google.com/maps/search/?api=1&amp;query=23115+Learning+Circle+Ashburn+VA+20148">23115 Learning Circle, Ashburn, VA 20148</a>
         </div>
