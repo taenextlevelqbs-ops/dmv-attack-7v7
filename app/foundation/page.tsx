@@ -57,61 +57,14 @@ export default async function FoundationPage() {
       <DmvPageHeader
         eyebrow="DMV Attack Foundation"
         title="Impact Beyond Football"
-        description="Supporting youth athletes with resources, development, mentorship and opportunities throughout Northern Virginia and the DMV."
+        description="We help Northern Virginia kids get on the field through free clinics, equipment assistance, and mentorship."
       />
 
-      {/* Business sponsorships are displayed first for easy access. Payments require verified Stripe configuration. */}
-      <section id="sponsor" className="scroll-mt-24 border-b border-white/10 bg-[#0b1008]">
-        <div className="mx-auto max-w-7xl px-4 py-16 md:px-8 md:py-24">
-          <p className="text-xs font-black uppercase tracking-[0.25em] text-lime-400">2027 Business Partnerships</p>
-          <h2 className="mt-3 max-w-4xl text-4xl font-black uppercase leading-tight md:text-6xl">Put Your Business Behind The Next Generation.</h2>
-          <p className="mt-6 max-w-3xl text-base leading-8 text-white/70">Partner with DMV Attack to support athlete development, equipment, mentorship and travel opportunities. Select a season sponsorship below and business logos are reviewed before publication and apparel placement depends on printing schedules.</p>
-          <div className="mt-10 grid gap-5 lg:grid-cols-3">
-            {[
-              {name:"Bronze",price:"$250",subtitle:"Community Supporter",perks:["Business logo and link in the sponsor directory","Social media sponsor thank-you","Digital sponsorship recognition"],featured:false},
-              {name:"Silver",price:"$500",subtitle:"Team Partner",perks:["Everything in Bronze","Business logo on team warmup shirts","Featured website sponsor listing","Two social media recognition posts"],featured:true},
-              {name:"Gold",price:"$1,000",subtitle:"Official Season Partner",perks:["Everything in Silver","Priority larger warmup logo placement","Featured sponsor placement on the homepage","Dedicated business spotlight","Season-long sponsor recognition"],featured:false}
-            ].map(tier => (
-              <article key={tier.name} className={`flex flex-col rounded-[28px] border p-7 md:p-9 ${tier.featured?"border-lime-400 bg-lime-400/[0.08]":"border-white/15 bg-white/[0.03]"}`}>
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm font-black uppercase tracking-widest text-lime-400">{tier.name}</p>
-                  {tier.featured && <span className="rounded-full bg-lime-400 px-3 py-1 text-[10px] font-black uppercase text-black">Popular</span>}
-                </div>
-                <p className="mt-5 text-5xl font-black">{tier.price}</p>
-                <p className="mt-2 text-sm text-white/60">{tier.subtitle} · 2027 season</p>
-                <ul className="mt-7 flex-1 space-y-3">
-                  {tier.perks.map(perk => <li key={perk} className="flex gap-3 text-sm leading-6 text-white/80"><span className="shrink-0 text-lime-400">✓</span><span>{perk}</span></li>)}
-                </ul>
-                <a href={`?sponsor=${tier.name.toUpperCase()}#foundation-checkout`} className="mt-9 inline-flex justify-center rounded-full bg-lime-400 px-6 py-4 text-xs font-black uppercase tracking-wider text-black hover:bg-lime-300">Select {tier.name} Sponsorship</a>
-              </article>
-            ))}
-          </div>
-          <div id="foundation-checkout" className="mt-10 scroll-mt-24">{paymentsEnabled ? <FoundationCheckoutForm kind="SPONSORSHIP" /> : <div className="rounded-[28px] border border-lime-400/25 p-8"><h3 className="text-2xl font-black uppercase">Reserve Your Sponsorship</h3><p className="mt-4 text-sm leading-7 text-white/70">Online sponsorship payments are being prepared. Contact our Foundation team to reserve a package, confirm artwork and learn about availability.</p><a href="mailto:dmvattackfoundation@gmail.com?subject=2027%20Business%20Sponsorship" className="mt-6 inline-flex rounded-full bg-lime-400 px-7 py-4 text-xs font-black uppercase text-black">Contact Sponsorship Team</a></div>}</div>
-          <p className="mt-6 text-xs leading-6 text-white/50">Sponsorship benefits depend on final artwork approval, production deadlines, available placement and a written agreement. Logo placement is not guaranteed until confirmed. Fees and benefits are proposed for the 2027 season.</p>
-        </div>
-      </section>
-      <section id="receipts" className="border-b border-white/10 bg-white/[0.025]">
-        <div className="mx-auto max-w-7xl px-4 py-12 md:px-8">
-          <h2 className="text-3xl font-black uppercase">Payment Receipts & Tax Records</h2>
-          <div className="mt-6 grid gap-5 md:grid-cols-3">
-            <div><h3 className="font-bold text-lime-400">1. Provide your details</h3><p className="mt-2 text-sm leading-7 text-white/65">Individuals and businesses can contribute. Businesses can add a company name, website, logo, contact and mailing address. Public recognition requires your permission and staff approval.</p></div>
-            <div><h3 className="font-bold text-lime-400">2. Save your acknowledgment</h3><p className="mt-2 text-sm leading-7 text-white/65">After verified payment, the confirmation page provides a paid invoice when available. Keep it with your payment records. Contact the Foundation if you need a copy.</p></div>
-            <div><h3 className="font-bold text-lime-400">3. Confirm tax eligibility</h3><p className="mt-2 text-sm leading-7 text-white/65">A payment receipt alone does not establish a charitable deduction. This site has not verified the Foundation’s IRS recognition or EIN. Sponsorships can include benefits; do not assume the full payment is a charitable gift.</p></div>
-          </div>
-          <a href="mailto:dmvattackfoundation@gmail.com?subject=Foundation%20Receipt%20and%20Tax%20Documentation" className="mt-6 inline-flex rounded-full border border-lime-400/50 px-6 py-3 text-sm font-bold text-lime-300">Request a receipt or tax-status documents</a>
-        </div>
-      </section>
-      <section id="donate" className="scroll-mt-24 border-b border-white/10">
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 md:px-8 md:py-24 lg:grid-cols-2 lg:items-center">
-          <div>
-            <p className="text-xs font-black uppercase tracking-[0.25em] text-lime-400">Business & Community Contributions</p>
-            <h2 className="mt-3 text-4xl font-black uppercase md:text-6xl">Every Contribution Makes A Difference.</h2>
-            <p className="mt-6 text-base leading-8 text-white/70">Businesses, families and community supporters can contribute directly to equipment assistance, athlete development, mentorship, camps and travel opportunities. You do not need to purchase a sponsorship package to support the Foundation.</p>
-            <p className="mt-4 text-sm leading-7 text-white/50">Contributions are not represented as tax-deductible unless the organization has confirmed the applicable tax status. We will share payment details only through a verified DMV Attack channel.</p>
-          </div>
-          {paymentsEnabled ? <FoundationCheckoutForm kind="CONTRIBUTION" /> : <div className="rounded-[28px] border border-lime-400/20 bg-white/[0.03] p-8"><h3 className="text-2xl font-black uppercase">Support DMV Attack</h3><p className="mt-4 text-sm leading-7 text-white/70">Secure online contributions are being prepared. Contact us to discuss a gift supporting youth athletic development.</p><a href="mailto:dmvattackfoundation@gmail.com?subject=Community%20Contribution" className="mt-6 inline-flex rounded-full bg-lime-400 px-7 py-4 text-xs font-black uppercase text-black">Contact The Foundation</a></div>}
-        </div>
-      </section>
+      <nav aria-label="Foundation support options" className="mx-auto flex max-w-7xl flex-col gap-3 px-4 pb-10 sm:flex-row md:px-8">
+        <a href="#donate" className="rounded-full bg-lime-400 px-7 py-4 text-center text-xs font-black uppercase tracking-wider text-black hover:bg-lime-300">Support the Foundation</a>
+        <a href="#sponsor" className="rounded-full border border-lime-400/60 px-7 py-4 text-center text-xs font-black uppercase tracking-wider text-lime-300 hover:bg-lime-400/10">Become a Sponsor</a>
+      </nav>
+
       <section className="border-b border-white/10">
         <div className="mx-auto max-w-7xl px-4 py-16 md:px-8 md:py-24">
           <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
@@ -148,16 +101,76 @@ export default async function FoundationPage() {
               </p>
 
               <a
-                href="mailto:dmvattackfoundation@gmail.com"
+                href="mailto:dmvattackfoundation@gmail.com?subject=Foundation%20Assistance"
                 className="mt-8 inline-flex rounded-full bg-lime-400 px-7 py-4 text-xs font-black uppercase tracking-[0.16em] text-black transition hover:scale-[1.02]"
               >
-                Email The Foundation
+                Need assistance? Contact us privately
               </a>
             </div>
           </div>
         </div>
       </section>
 
+      <section aria-labelledby="planned-clinic" className="border-b border-white/10 bg-[#0b1008]">
+        <div className="mx-auto max-w-7xl px-4 py-12 md:px-8 md:py-16">
+          <p className="text-xs font-black uppercase tracking-[0.25em] text-lime-400">Planned Community Project</p>
+          <h2 id="planned-clinic" className="mt-3 text-3xl font-black uppercase md:text-5xl">Free Beginner Girls Flag Clinic</h2>
+          <p className="mt-5 max-w-2xl text-base leading-8 text-white/70">We’re planning a free clinic where girls new to flag football can learn the basics and play. Community support can help cover field time, loaner gear, and clinic supplies.</p>
+          <p className="mt-3 text-sm leading-7 text-white/60">Date and location will be shared once confirmed.</p>
+        </div>
+      </section>
+      <section id="donate" className="scroll-mt-24 border-b border-white/10">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 md:px-8 md:py-24 lg:grid-cols-2 lg:items-center">
+          <div>
+            <p className="text-xs font-black uppercase tracking-[0.25em] text-lime-400">Community Gifts</p>
+            <h2 className="mt-3 text-4xl font-black uppercase md:text-6xl">Support Youth Access To Football.</h2>
+            <p className="mt-6 text-base leading-8 text-white/70">Businesses, families and community supporters can contribute directly to equipment assistance, athlete development, mentorship, camps and travel opportunities. You do not need to purchase a sponsorship package to support the Foundation.</p>
+            <p className="mt-4 text-sm leading-7 text-white/50">A community gift does not include sponsorship benefits. For business recognition or apparel placement, see our sponsorship packages below.</p>
+          </div>
+          {paymentsEnabled ? <FoundationCheckoutForm kind="CONTRIBUTION" /> : <div className="rounded-[28px] border border-lime-400/20 bg-white/[0.03] p-8"><h3 className="text-2xl font-black uppercase">Support The Foundation</h3><p className="mt-4 text-sm leading-7 text-white/70">Secure online contributions are being prepared. Contact us to discuss a gift supporting youth athletic development.</p><a href="mailto:dmvattackfoundation@gmail.com?subject=Community%20Contribution" className="mt-6 inline-flex rounded-full bg-lime-400 px-7 py-4 text-xs font-black uppercase text-black">Contact The Foundation</a></div>}
+        </div>
+      </section>
+      <section id="sponsor" className="scroll-mt-24 border-b border-white/10 bg-[#0b1008]">
+        <div className="mx-auto max-w-7xl px-4 py-16 md:px-8 md:py-24">
+          <p className="text-xs font-black uppercase tracking-[0.25em] text-lime-400">2027 Business Partnerships</p>
+          <h2 className="mt-3 max-w-4xl text-4xl font-black uppercase leading-tight md:text-6xl">Put Your Business Behind The Next Generation.</h2>
+          <p className="mt-6 max-w-3xl text-base leading-8 text-white/70">Partner with DMV Attack to support athlete development, equipment, mentorship and travel opportunities. Select a season sponsorship below and business logos are reviewed before publication and apparel placement depends on printing schedules.</p>
+          <div className="mt-10 grid gap-5 lg:grid-cols-3">
+            {[
+              {name:"Bronze",price:"$250",subtitle:"Community Supporter",perks:["Business logo and link in the sponsor directory","Social media sponsor thank-you","Digital sponsorship recognition"],featured:false},
+              {name:"Silver",price:"$500",subtitle:"Team Partner",perks:["Everything in Bronze","Business logo on team warmup shirts","Featured website sponsor listing","Two social media recognition posts"],featured:true},
+              {name:"Gold",price:"$1,000",subtitle:"Official Season Partner",perks:["Everything in Silver","Priority larger warmup logo placement","Featured sponsor placement on the homepage","Dedicated business spotlight","Season-long sponsor recognition"],featured:false}
+            ].map(tier => (
+              <article key={tier.name} className={`flex flex-col rounded-[28px] border p-7 md:p-9 ${tier.featured?"border-lime-400 bg-lime-400/[0.08]":"border-white/15 bg-white/[0.03]"}`}>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-black uppercase tracking-widest text-lime-400">{tier.name}</p>
+                  {tier.featured && <span className="rounded-full bg-lime-400 px-3 py-1 text-[10px] font-black uppercase text-black">Popular</span>}
+                </div>
+                <p className="mt-5 text-5xl font-black">{tier.price}</p>
+                <p className="mt-2 text-sm text-white/60">{tier.subtitle} · 2027 season</p>
+                <ul className="mt-7 flex-1 space-y-3">
+                  {tier.perks.map(perk => <li key={perk} className="flex gap-3 text-sm leading-6 text-white/80"><span className="shrink-0 text-lime-400">✓</span><span>{perk}</span></li>)}
+                </ul>
+                <a href={`?sponsor=${tier.name.toUpperCase()}#foundation-checkout`} className="mt-9 inline-flex justify-center rounded-full bg-lime-400 px-6 py-4 text-xs font-black uppercase tracking-wider text-black hover:bg-lime-300">Select {tier.name} Sponsorship</a>
+              </article>
+            ))}
+          </div>
+          <div id="foundation-checkout" className="mt-10 scroll-mt-24">{paymentsEnabled ? <FoundationCheckoutForm kind="SPONSORSHIP" /> : <div className="rounded-[28px] border border-lime-400/25 p-8"><h3 className="text-2xl font-black uppercase">Reserve Your Sponsorship</h3><p className="mt-4 text-sm leading-7 text-white/70">Online sponsorship payments are being prepared. Contact our Foundation team to reserve a package, confirm artwork and learn about availability.</p><a href="mailto:dmvattackfoundation@gmail.com?subject=2027%20Business%20Sponsorship" className="mt-6 inline-flex rounded-full bg-lime-400 px-7 py-4 text-xs font-black uppercase text-black">Contact Sponsorship Team</a></div>}</div>
+          <p className="mt-6 text-xs leading-6 text-white/50">Sponsorship benefits depend on final artwork approval, production deadlines, available placement and a written agreement. Logo placement is not guaranteed until confirmed. Fees and benefits are proposed for the 2027 season.</p>
+        </div>
+      </section>
+      <section id="receipts" className="border-b border-white/10 bg-white/[0.025]">
+        <div className="mx-auto max-w-7xl px-4 py-12 md:px-8">
+          <h2 className="text-3xl font-black uppercase">Tax Status & Gift Acknowledgments</h2>
+          <div className="mt-6 grid gap-5 md:grid-cols-3">
+            <div><h3 className="font-bold text-lime-400">Verified IRS status</h3><p className="mt-2 text-sm leading-7 text-white/65">DMV Attack Foundation Inc. is a 501(c)(3) public charity (EIN 41-3856922). Gifts to the Foundation may be tax-deductible as allowed by law.</p></div>
+            <div><h3 className="font-bold text-lime-400">Donation acknowledgment</h3><p className="mt-2 text-sm leading-7 text-white/65">Keep your payment invoice for your records. Contact the Foundation for a separate written charitable acknowledgment.</p></div>
+            <div><h3 className="font-bold text-lime-400">Sponsorships and benefits</h3><p className="mt-2 text-sm leading-7 text-white/65">Sponsorship packages may include benefits. A paid invoice does not establish a charitable deduction. Contact the Foundation for documentation about your payment.</p></div>
+          </div>
+          <a href="https://apps.irs.gov/app/eos/" className="mt-6 mr-4 inline-flex text-sm font-bold text-lime-300 underline underline-offset-4">Verify with the IRS</a>
+          <a href="mailto:dmvattackfoundation@gmail.com?subject=Foundation%20Receipt%20and%20Tax%20Documentation" className="mt-6 inline-flex rounded-full border border-lime-400/50 px-6 py-3 text-sm font-bold text-lime-300">Request an acknowledgment or tax-status documents</a>
+        </div>
+      </section>
       <section className="border-b border-white/10">
         <div className="mx-auto max-w-7xl px-4 py-16 md:px-8 md:py-24">
           <div className="mb-10">

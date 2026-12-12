@@ -24,7 +24,7 @@ export default async function FoundationThankYou({searchParams}:{searchParams:Pr
    <h1 className="mt-4 text-4xl font-black uppercase">{paid?"Thank You For Your Support.":"Payment Confirmation Pending"}</h1>
    <p className="mt-6 text-sm leading-7 text-white/70">{paid?"Your payment"+(amount!==null?" of $"+(amount/100).toFixed(2):"")+" is confirmed. Save this payment record for your files.":"We cannot yet verify this payment. Check your email for Stripe confirmation or contact our Foundation team."}</p>
    {paid && documentUrl && <a href={documentUrl} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex rounded-full bg-lime-400 px-7 py-4 text-xs font-black uppercase tracking-widest text-black">Download Paid Invoice PDF</a>}
-   {paid && <p className="mt-4 text-xs leading-6 text-white/55">Payment acknowledgment only; not confirmation of a tax-deductible gift. Sponsorship recognition and apparel placement are subject to approval and production deadlines.</p>}
+   {paid && <p className="mt-4 text-xs leading-6 text-white/55">This invoice is a payment record. For a written charitable acknowledgment or sponsorship documentation, contact the Foundation.</p>}
    <p className="mt-4 text-xs leading-6 text-white/50">Questions? Email dmvattackfoundation@gmail.com.</p>
    <Link href="/foundation" className="mt-8 inline-flex rounded-full border border-lime-400/60 px-7 py-4 text-xs font-black uppercase tracking-widest text-lime-400">Return To Foundation</Link>
   </section>
