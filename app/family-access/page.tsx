@@ -82,7 +82,7 @@ function coachMessage(subject: string, athlete: string) {
   return `mailto:dmvattack@gmail.com?${params.toString()}`;
 }
 
-function FamilySchedule({ teams, athlete, now }: { teams: string[]; athlete: string; now: number }) {
+function FamilySchedule({ teams, athlete, now, id }: { teams: string[]; athlete: string; now: number; id: string }) {
   const practiceGroups = [...new Set(teams.flatMap(name => {
     if (/^(12U|13U|14U)\b/i.test(name)) return ["12U / 13U / 14U · 2:00–3:00 p.m."];
     if (/^(15U|18U)\b/i.test(name)) return ["15U / 18U · 3:00–4:15 p.m."];
@@ -91,7 +91,7 @@ function FamilySchedule({ teams, athlete, now }: { teams: string[]; athlete: str
   const showPractice = practiceGroups.length > 0;
   const showDatedPractice = now < Date.parse("2026-12-21T00:00:00-05:00");
   const upcoming = tournaments.filter(event => now < Date.parse(event.ends));
-  return <div id="schedule" className="scroll-mt-6 space-y-4">
+  return <div id={"schedule-"+id} className="scroll-mt-6 space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div><p className="text-[10px] font-black uppercase tracking-[0.2em] text-lime-300">Your schedule</p><h3 className="mt-1 text-xl font-black uppercase">Practices + tournaments</h3></div>
       <a className="text-xs font-bold text-lime-300 underline underline-offset-4" href={coachMessage("schedule or attendance", athlete)}>Ask a coach</a>
@@ -455,9 +455,9 @@ export default async function FamilyAccess({ searchParams }: {
           </div>
           {!user.staff && <nav aria-label="Family hub sections" className="mt-6 flex flex-wrap gap-2">
             <a className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:border-lime-300" href="#my-athletes">My athlete</a>
-            <a className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:border-lime-300" href="#schedule">Schedule</a>
+            <a className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:border-lime-300" href={"#schedule-"+(roster[0]?.id || "")}>Schedule</a>
             <a className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:border-lime-300" href="#jersey">Jersey info</a>
-            <a className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:border-lime-300" href="#help">Contact coaches</a>
+            <a className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:border-lime-300" href={"#help-"+(roster[0]?.id || "")}>Contact coaches</a>
           </nav>}
         </section>
         {!user.staff && <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -482,7 +482,7 @@ export default async function FamilyAccess({ searchParams }: {
               <div className="mt-3 space-y-2 text-sm text-white/65"><p>Registration email: {row.email || "Missing"}</p><p>Athlete birthdate: {row.dob ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(row.dob)) : "Missing"}</p>
               {!user.staff && <div className="flex flex-wrap gap-3 pt-2">{!isConfirmed && row.dob && <form action={confirmRegistration}><input type="hidden" name="id" value={row.id} /><input type="hidden" name="dob" value={row.dob} /><button className={button}>Confirm registration details</button></form>}<a className="self-center text-lime-300 underline" href="mailto:dmvattack@gmail.com?subject=DMV%20Attack%20registration%20correction">Request a correction</a></div>}</div>
             </details>}
-            {!user.staff && <FamilySchedule teams={row.teams} athlete={row.name} now={now} />}
+            {!user.staff && <FamilySchedule teams={row.teams} athlete={row.name} now={now} id={row.id} />}
             {!user.staff && <section id={"jersey-"+row.id} className="scroll-mt-6 rounded-2xl border border-white/10 bg-black/30 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-lime-300">Player details</p><h3 className="mt-1 text-lg font-black">Jersey + profile</h3></div>{record?.choices?.length === 3 && record.jersey_size && <span className="rounded-full bg-lime-300/15 px-3 py-1 text-xs font-bold text-lime-200">Saved</span>}</div>
               {record?.final_number != null && <p className="mt-3 text-sm">Assigned number <strong>{record.final_number}</strong></p>}
@@ -496,7 +496,7 @@ export default async function FamilyAccess({ searchParams }: {
               </form>}
             </section>}
             {user.staff && <section className="grid gap-3 rounded-2xl border border-white/10 bg-black/25 p-4 sm:grid-cols-2"><p>Jersey size: {record?.jersey_size || "Pending"}</p><p>Ranked choices: {record?.choices?.join(", ") || "Pending"}</p>{conflicts.length > 0 && <p className="text-amber-200">Shared preferences {conflicts.join(", ")}</p>}{record && row.id !== sampleId && row.id !== dantePlayer.id && <form action={assignNumber} className="flex flex-wrap gap-2"><input type="hidden" name="id" value={row.id} /><input className={field} name="number" type="number" min="0" max="99" required aria-label="Final jersey number" /><button className={button}>Assign number</button></form>}</section>}
-            {!user.staff && <section id="help" className="rounded-2xl border border-white/10 p-4"><h3 className="font-black">Need help during the season?</h3><p className="mt-1 text-sm text-white/55">Ask about schedule changes, attendance, travel, or your player’s account.</p><a className="mt-3 inline-flex rounded-xl border border-white/20 px-4 py-2.5 text-sm font-bold text-lime-200 hover:border-lime-300" href={coachMessage("family support", row.name)}>Email the coaching staff</a></section>}
+            {!user.staff && <section id={"help-"+row.id} className="rounded-2xl border border-white/10 p-4"><h3 className="font-black">Need help during the season?</h3><p className="mt-1 text-sm text-white/55">Ask about schedule changes, attendance, travel, or your player’s account.</p><a className="mt-3 inline-flex rounded-xl border border-white/20 px-4 py-2.5 text-sm font-bold text-lime-200 hover:border-lime-300" href={coachMessage("family support", row.name)}>Email the coaching staff</a></section>}
           </article>;
         })}
         </div>
