@@ -152,52 +152,63 @@ async function players(email?: string) {
     })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function requestLink(email: string, dob: string) {
+async function requestLink(email: string, dob: string): Promise<"sent" | "not_found" | "rate_limited" | "unavailable"> {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.DMV_ATTACK_EMAIL_FROM || "DMV Attack 7v7 <notifications@dmvattack.com>";
-  let result: "sent" | "rate_limited" | "unavailable" = "unavailable";
-  if (key && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    try {
-      const admin = db();
-      const ids = (await players(email)).map(row => row.id);
-      const { data: matches, error: birthdayError } = ids.length && /^\d{4}-\d{2}-\d{2}$/.test(dob)
-        ? await admin.from("tryout_submissions").select("id").in("id", ids).eq("date_of_birth", dob).limit(1)
-        : { data: [], error: null };
-      if (birthdayError) throw new Error("Unable to verify birthday");
-      const eligible = email === testEmail || Boolean(matches?.length);
-      if (eligible) {
-        const bucket = Math.floor(Date.now() / 900000);
-        const { error } = await admin.from("family_link_requests").insert({ email, bucket });
-        if (error?.code === "23505") result = "rate_limited";
-        if (error) throw new Error("Unable to record setup request");
-        if (!error) {
-          const { data, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email });
-          if (linkError || !data?.properties?.hashed_token) throw new Error("Unable to generate family link");
-          const link = new URL("https://www.dmvattack.com/family-access");
-          link.searchParams.set("token", data.properties.hashed_token);
-          const response = await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              from, to: [email], reply_to: "dmvattack@gmail.com", subject: "Sign in to your DMV Attack Family Portal",
-              text: `Open this one-time link and tap Continue to sign in.\n\n${link}\n\nDMV Attack Coaching Staff`,
-            }),
-          });
-          if (!response.ok) {
-            // Resend rejected the send. Let the family retry without waiting for the request window.
-            const { error: releaseError } = await admin.from("family_link_requests").delete()
-              .eq("email", email).eq("bucket", bucket);
-            if (releaseError) console.error("Family portal could not release failed setup request");
-            console.error("Family portal setup email rejected", { status: response.status });
-            result = "unavailable";
-          } else result = "sent";
-        }
-      }
-    } catch {
-      console.error("Family portal link request failed");
+  if (!key || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return "unavailable";
+  try {
+    const admin = db();
+    const ids = (await players(email)).map(row => row.id);
+    const { data: matches, error: birthdayError } = ids.length && /^\\d{4}-\\d{2}-\\d{2}$/.test(dob)
+      ? await admin.from("tryout_submissions").select("id").in("id", ids).eq("date_of_birth", dob).limit(1)
+      : { data: [], error: null };
+    if (birthdayError) throw new Error("Unable to verify birthday");
+    if (email !== testEmail && !matches?.length) return "not_found";
+
+    const bucket = Math.floor(Date.now() / 900000);
+    const { error: requestError } = await admin.from("family_link_requests").insert({ email, bucket });
+    if (requestError?.code === "23505") return "rate_limited";
+    if (requestError) throw new Error("Unable to record setup request");
+
+    const { data, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email });
+    if (linkError || !data?.properties?.hashed_token) throw new Error("Unable to generate family link");
+    const link = new URL("https://www.dmvattack.com/family-access");
+    link.searchParams.set("token", data.properties.hashed_token);
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from, to: [email], reply_to: "dmvattack@gmail.com", subject: "Set up your DMV Attack Family Portal password",
+        text: `Open this one-time link and tap Continue. You will then create and confirm a new password for future sign-ins. Your athlete’s birthdate is only used to request this link; it is not the password.\\n\\n${link}\\n\\nDMV Attack Coaching Staff`,
+      }),
+    });
+    if (!response.ok) {
+      const { error: releaseError } = await admin.from("family_link_requests").delete()
+        .eq("email", email).eq("bucket", bucket);
+      if (releaseError) console.error("Family portal could not release failed setup request");
+      console.error("Family portal setup email rejected", { status: response.status });
+      return "unavailable";
     }
+    return "sent";
+  } catch {
+    console.error("Family portal setup link request failed");
+    return "unavailable";
   }
-  redirect(`/family-access?notice=${result}`);
+}
+
+function setupNotice(result: "sent" | "not_found" | "rate_limited" | "unavailable") {
+  if (result === "sent" || result === "not_found") return "setup_check_email";
+  if (result === "rate_limited") return "setup_rate_limited";
+  return "setup_unavailable";
+}
+
+async function requestPasswordSetup(form: FormData) {
+  "use server";
+  const email = String(form.get("email") || "").trim().toLowerCase();
+  const dob = String(form.get("dob") || "");
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dob)) redirect("/family-access?notice=setup_invalid");
+  const result = await requestLink(email, dob);
+  redirect(`/family-access?notice=${setupNotice(result)}`);
 }
 
 async function confirmLink(form: FormData) {
@@ -333,9 +344,10 @@ async function passwordLogin(form: FormData) {
   const client = await createClient();
   const { error } = await client.auth.signInWithPassword({ email, password });
   if (!error) redirect("/family-access");
-  if (/^\d{8}$/.test(password)) {
+  if (/^\\d{8}$/.test(password)) {
     const dob = [password.slice(4), password.slice(0, 2), password.slice(2, 4)].join("-");
-    await requestLink(email, dob);
+    const result = await requestLink(email, dob);
+    redirect(`/family-access?notice=${setupNotice(result)}`);
   }
   redirect("/family-access?notice=login_error");
 }
@@ -389,9 +401,9 @@ export default async function FamilyAccess({ searchParams }: {
   const saved = new Map((submissions ?? []).map((row) => [row.registration_id, row]));
   const notices: Record<string, string> = {
     setup: "Your email is verified. Set a password below for future visits.",
-    setup_error: "Enter matching passwords of 12–128 characters and try again.",
+    setup_error: "Enter matching passwords of 12–128 characters and try again.",\n    setup_check_email: "If the registration email and birthdate match an accepted player, we sent a one-time setup link. Check your inbox and spam. If it doesn’t arrive, use the no-login jersey form below or contact dmvattack@gmail.com for coach review.",\n    setup_rate_limited: "A setup link was requested recently. Check your inbox and spam first; wait 15 minutes before requesting another. If there is no email, use the no-login jersey form below or contact dmvattack@gmail.com.",\n    setup_unavailable: "We couldn’t send a setup link right now. Your athlete can still submit jersey details using the no-login form below, or contact dmvattack@gmail.com for help.",\n    setup_invalid: "Enter the registration email and athlete’s birthdate to request a secure setup link.",
     password_saved: "Password saved. Your player profile is below.",
-    login_error: "Check your email and password. To set or reset your password, enter the athlete’s birthdate as eight digits.",
+    login_error: "That email and password did not sign in. For a first visit or forgotten password, use “Email a password setup link” below. The birthdate requests the link; it is not your saved password.",
     dante_password: "Check your email, birthdate, and matching passwords of at least 12 characters.",
     registration_confirmed: "Registration email and birthdate confirmed.",
     registration_changed: "The birthdate did not match the current registration. Review the details and try again.",
@@ -436,15 +448,26 @@ export default async function FamilyAccess({ searchParams }: {
           <p className="text-[10px] font-black uppercase tracking-[0.22em] text-lime-300">Parent + athlete access</p>
           <h1 className="mt-2 text-3xl font-black sm:text-4xl">DMV Attack Family Hub</h1>
           <p className="mt-3 text-sm leading-6 text-white/60">Sign in to see your team schedule, tournament dates, jersey selections, and player profile in one place.</p>
-          <div className="mt-5">{notice === "login_error" && <p className="rounded-xl border border-amber-300/30 bg-amber-300/10 p-3 text-sm text-amber-100">{notices.login_error}</p>}</div>
-          <details className="mt-5 rounded-xl border border-white/15 p-4"><summary className="cursor-pointer font-bold text-lime-300">Sign in to your family hub</summary><form action={passwordLogin} className="mt-4 grid gap-3">
-            {setup === "1" && <input type="hidden" name="setup" value="1" />}
+          {notice && notices[notice] && <p role="status" aria-live="polite" className="mt-5 rounded-xl border border-amber-300/30 bg-amber-300/10 p-3 text-sm text-amber-100">{notices[notice]}</p>}
+          <form action={passwordLogin} className="mt-5 grid gap-3 rounded-xl border border-white/15 p-4">
+            <h2 className="font-bold text-lime-300">Sign in</h2>
             <label className="grid gap-2 text-sm">Email used on the athlete’s tryout registration<input className={field} name="email" type="email" autoComplete="username" maxLength={254} required /></label>
-            <label className="grid gap-2 text-sm">Password<input className={field} name="password" type="password" autoComplete="current-password" maxLength={128} aria-describedby="family-password-help" required /></label>
-            <p id="family-password-help" className="text-xs leading-5 text-white/55">First visit or forgot your password? Enter the athlete’s birthdate from registration as eight digits, for example 06011997. We’ll email a link to create a new password.</p>
+            <label className="grid gap-2 text-sm">Your saved password<input className={field} name="password" type="password" autoComplete="current-password" maxLength={128} required /></label>
             <button className={button}>Sign in</button>
-          </form></details>
-          <p className="mt-4 text-xs leading-5 text-white/45">Having trouble? Contact <a className="text-lime-300 underline" href="mailto:dmvattack@gmail.com">dmvattack@gmail.com</a> and include the athlete’s name and age group.</p>
+          </form>
+          <details className="mt-3 rounded-xl border border-white/15 p-4"><summary className="cursor-pointer font-bold text-lime-300">First visit or forgot password? Email a password setup link</summary>
+            <form action={requestPasswordSetup} className="mt-4 grid gap-3">
+              <label className="grid gap-2 text-sm">Email used on tryout registration<input className={field} name="email" type="email" autoComplete="email" maxLength={254} required /></label>
+              <label className="grid gap-2 text-sm">Athlete’s birthdate from registration<input className={field} name="dob" type="date" required /></label>
+              <p className="text-xs leading-5 text-white/55">We’ll email a one-time link. Open it, create a new password, then use that password to sign in. The birthdate is not the password.</p>
+              <button className={button}>Email a password setup link</button>
+            </form>
+          </details>
+          <details className="mt-3 rounded-xl border border-lime-300/25 bg-lime-300/[0.04] p-4"><summary className="cursor-pointer font-bold text-lime-300">Can’t sign in? Submit jersey information without logging in</summary>
+            <p className="mt-3 mb-4 text-sm text-white/60">This form saves the athlete’s details for coach review. It does not require a portal login.</p>
+            <FamilyInfoIntake />
+          </details>
+          <p className="mt-4 text-xs leading-5 text-white/45">Still stuck? Contact <a className="text-lime-300 underline" href="mailto:dmvattack@gmail.com">dmvattack@gmail.com</a> and include the athlete’s name and age group.</p>
         </section>
       </> : <>
         <section className="overflow-hidden rounded-3xl border border-lime-300/25 bg-gradient-to-br from-lime-300/[0.12] via-white/[0.035] to-transparent p-6 sm:p-8">
