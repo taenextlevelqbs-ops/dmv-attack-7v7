@@ -43,7 +43,7 @@ export default function FamilyInfoIntake() {
   }
 
   return <div className="space-y-6">
-    <p className="text-neutral-300">Enter the athlete’s information and jersey preferences below. You can submit this form even if the email or birthday is different from the tryout registration. A coach will review and confirm the athlete’s team placement.</p>
+    <p className="mt-3 text-sm text-neutral-300">Send your athlete’s three number choices and jersey size.</p>
 
     {message && <p role="status" aria-live="polite" className="rounded-lg border border-lime-400/50 bg-lime-400/10 p-4 text-lime-100">{message}</p>}
 
@@ -54,7 +54,7 @@ export default function FamilyInfoIntake() {
       <label className="grid gap-2">Athlete’s last name
         <input className={field} name="last_name" autoComplete="family-name" maxLength={60} required />
       </label>
-      <label className="grid gap-2">Email used on tryout registration (or your best email for updates)
+      <label className="grid gap-2">Parent email
         <input className={field} name="contact_email" type="email" autoComplete="email" maxLength={254} required />
       </label>
       <label className="grid gap-2">Athlete’s date of birth
@@ -84,19 +84,21 @@ export default function FamilyInfoIntake() {
       <label aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">Leave this field empty
         <input name="website" tabIndex={-1} autoComplete="off" />
       </label>
-      <button className={button} disabled={busy}>{busy ? "Saving…" : "Save athlete information"}</button>
-      <p className="text-sm text-neutral-400">This saves the information for coach review. If details don’t match the tryout form, that’s okay—your submission is still saved and a coach will confirm it.</p>
+      <button className={button} disabled={busy}>{busy ? "Saving…" : "Submit jersey choices"}</button>
+      <p className="text-sm text-neutral-400">Coaches will review your choices and confirm the final number.</p>
     </form>
 
-    <section className="space-y-3 rounded-xl border border-white/20 p-4">
-      <h2 className="text-xl font-bold text-lime-300">Practice details</h2>
-      <p><strong>Sunday, December 20, 2026 · Weather permitting</strong></p>
-      <ul className="list-inside list-disc text-neutral-300">
-        <li>12U, 13U, and 14U: 2:00–3:00 p.m.</li>
-        <li>15U and 18U: 3:00–4:15 p.m.</li>
-      </ul>
-      <p>Independence High School · <a className="underline" href="https://www.google.com/maps/search/?api=1&amp;query=23115+Learning+Circle+Ashburn+VA+20148">23115 Learning Circle, Ashburn, VA 20148</a></p>
-    </section>
+    <details className="rounded-xl border border-white/20 p-4">
+      <summary className="cursor-pointer font-bold text-lime-300">Practice details</summary>
+      <div className="mt-3 space-y-3">
+        <p><strong>Sunday, December 20, 2026 · Weather permitting</strong></p>
+        <ul className="list-inside list-disc text-neutral-300">
+          <li>12U, 13U, and 14U: 2:00–3:00 p.m.</li>
+          <li>15U and 18U: 3:00–4:15 p.m.</li>
+        </ul>
+        <p>Independence High School · <a className="underline" href="https://www.google.com/maps/search/?api=1&amp;query=23115+Learning+Circle+Ashburn+VA+20148">23115 Learning Circle, Ashburn, VA 20148</a></p>
+      </div>
+    </details>
 
     <details className="rounded-xl border border-white/20 p-4">
       <summary className="cursor-pointer font-bold text-lime-300">2027 tournament schedule</summary>
