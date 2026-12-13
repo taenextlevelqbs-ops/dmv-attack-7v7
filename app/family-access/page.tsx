@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from
 import { cookies } from "next/headers";
 import { createClient as serviceClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import FamilyInfoIntake from "./FamilyInfoIntake";
 
@@ -376,9 +377,9 @@ async function signOut() {
 }
 
 export default async function FamilyAccess({ searchParams }: {
-  searchParams: Promise<{ token?: string; invite?: string; notice?: string; team?: string; setup?: string }>;
+  searchParams: Promise<{ token?: string; invite?: string; notice?: string; team?: string }>;
 }) {
-  const { token, invite, notice, team, setup } = await searchParams;
+  const { token, invite, notice, team } = await searchParams;
   // The server-rendered schedule is evaluated once for this request.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -400,12 +401,12 @@ export default async function FamilyAccess({ searchParams }: {
   const notices: Record<string, string> = {
     setup: "Your email is verified. Set a password below for future visits.",
     setup_error: "Enter matching passwords of 12–128 characters and try again.",
-    setup_check_email: "If the registration email matches an accepted player, and the birthdate matches when one is on file, we sent a one-time setup link. Check your inbox and spam. If it doesn’t arrive, use the no-login jersey form below or contact dmvattack@gmail.com for coach review.",
-    setup_rate_limited: "A setup link was requested recently. Check your inbox and spam first; wait 15 minutes before requesting another. If there is no email, use the no-login jersey form below or contact dmvattack@gmail.com.",
-    setup_unavailable: "We couldn’t send a setup link right now. Your athlete can still submit jersey details using the no-login form below, or contact dmvattack@gmail.com for help.",
+    setup_check_email: "If the registration email matches an accepted player, and the birthdate matches when one is on file, we sent a one-time setup link. Check your inbox and spam. If it doesn’t arrive, use the jersey form or contact dmvattack@gmail.com for coach review.",
+    setup_rate_limited: "A setup link was requested recently. Check your inbox and spam first; wait 15 minutes before requesting another. If there is no email, use the jersey form or contact dmvattack@gmail.com.",
+    setup_unavailable: "We couldn’t send a setup link right now. Your athlete can still submit jersey details using the jersey form, or contact dmvattack@gmail.com for help.",
     setup_invalid: "Enter a valid date of birth, or leave it blank if one was not collected during registration.",
     password_saved: "Password saved. Your player profile is below.",
-    login_error: "That email and password did not sign in. For a first visit or forgotten password, use “Email a password setup link” below. The birthdate requests the link; it is not your saved password.",
+    login_error: "That email and password did not sign in. For a first visit or forgotten password, open “Set up or reset your password.”",
     dante_password: "Check your email, birthdate, and matching passwords of at least 12 characters.",
     registration_confirmed: "Registration email and birthdate confirmed.",
     registration_changed: "The birthdate did not match the current registration. Review the details and try again.",
@@ -413,7 +414,7 @@ export default async function FamilyAccess({ searchParams }: {
     requested: "Check your inbox and spam for “Sign in to your DMV Attack Family Portal.” If no link arrives, check the registration email and birthdate, then try again. For help, contact dmvattack@gmail.com.",
     rate_limited: "A setup link was already requested recently. Check the registration email inbox and spam folder before trying again.",
     unavailable: "Email sign-in is temporarily unavailable.",
-    expired: "This sign-in link expired or was already used. Request another link below.",
+    expired: "This sign-in link expired or was already used. Request another setup link.",
     invalid: "Choose a jersey size and three different numbers from 0 to 99.",
     locked: "Unable to save. Your coach may have finalized the number.",
     conflict: "Unable to assign that number. Check whether it is in use on one of the player’s teams.",
@@ -423,15 +424,14 @@ export default async function FamilyAccess({ searchParams }: {
     profile_error: "Unable to save the player profile. Please try again.",
     profile_input: "Enter the school and position, and choose a JPG, PNG, or WebP photo up to 750 KB.",
   };
-  const upcomingTournamentCount = tournaments.filter(event => now < Date.parse(event.ends)).length;
-  const jerseyReadyCount = roster.filter(row => {
-    const record = saved.get(row.id);
-    return record?.choices?.length === 3 && Boolean(record.jersey_size);
-  }).length;
+  const signingIn = notice === "login_error";
+  const requestingSetup = notice === "expired" || Boolean(notice?.startsWith("setup_"));
+  const settingPassword = user && !user.staff && !("danteDemo" in user) &&
+    (notice === "setup" || notice === "setup_error");
   return <main className="min-h-screen bg-[#050605] px-4 pb-16 pt-6 text-white sm:px-6 sm:pt-10">
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="flex items-center justify-between border-b border-white/10 pb-5">
-        <a href="/" className="text-sm font-black uppercase tracking-[0.2em]">DMV <span className="text-lime-300">Attack</span></a>
+        <Link href="/" className="text-sm font-black uppercase tracking-[0.2em]">DMV <span className="text-lime-300">Attack</span></Link>
         {user && <form action={signOut}><button className="rounded-full border border-white/15 px-4 py-2 text-xs font-bold text-white/70 hover:border-lime-300">Sign out</button></form>}
       </header>
       {notice && notices[notice] && <p role="status" className="rounded-xl border border-lime-300/30 bg-lime-300/10 p-4 text-sm text-lime-100">{notices[notice]}</p>}
@@ -447,50 +447,35 @@ export default async function FamilyAccess({ searchParams }: {
         <input type="hidden" name="token" value={token} /><button className={button+" mt-5"}>Continue to sign in</button>
       </form> : !user ? <>
         <section className="mx-auto max-w-xl rounded-3xl border border-white/15 bg-white/[0.035] p-6 sm:p-8">
-          <p className="text-[10px] font-black uppercase tracking-[0.22em] text-lime-300">Parent + athlete access</p>
-          <h1 className="mt-2 text-3xl font-black sm:text-4xl">DMV Attack Family Hub</h1>
-          <p className="mt-3 text-sm leading-6 text-white/60">Sign in to see your team schedule, tournament dates, jersey selections, and player profile in one place.</p>
-          {notice && notices[notice] && <p role="status" aria-live="polite" className="mt-5 rounded-xl border border-amber-300/30 bg-amber-300/10 p-3 text-sm text-amber-100">{notices[notice]}</p>}
-          <form action={passwordLogin} className="mt-5 grid gap-3 rounded-xl border border-white/15 p-4">
-            <h2 className="font-bold text-lime-300">Sign in</h2>
-            <label className="grid gap-2 text-sm">Email used on the athlete’s tryout registration<input className={field} name="email" type="email" autoComplete="username" maxLength={254} required /></label>
-            <label className="grid gap-2 text-sm">Your saved password<input className={field} name="password" type="password" autoComplete="current-password" maxLength={128} required /></label>
-            <button className={button}>Sign in</button>
-          </form>
-          <details open className="mt-3 rounded-xl border border-white/15 p-4"><summary className="cursor-pointer font-bold text-lime-300">First visit or forgot password? Email a password setup link</summary>
-            <form action={requestPasswordSetup} className="mt-4 grid gap-3">
-              <label className="grid gap-2 text-sm">Email used on tryout registration<input className={field} name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-              <label className="grid gap-2 text-sm">Athlete’s birthdate from registration, if available<input className={field} name="dob" type="date" /></label>
-              <p className="text-xs leading-5 text-white/55">If a birthdate is on file, enter it. If the athlete was added directly and no birthdate was collected, leave this blank. We’ll send a one-time link to the registration email so the parent can create a password. The birthdate is not the password.</p>
-              <button className={button}>Email a password setup link</button>
+          <h1 className="text-3xl font-black sm:text-4xl">Jersey choices</h1>
+          <FamilyInfoIntake />
+
+          <details open={signingIn || requestingSetup} className="mt-5 rounded-xl border border-white/15 p-4">
+            <summary className="cursor-pointer font-bold text-lime-300">Family account sign-in</summary>
+            <form action={passwordLogin} className="mt-4 grid gap-3">
+              <label className="grid gap-2 text-sm">Registration email<input className={field} name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+              <label className="grid gap-2 text-sm">Password<input className={field} name="password" type="password" autoComplete="current-password" maxLength={128} required /></label>
+              <button className={button}>Sign in</button>
             </form>
+            <details open={signingIn || requestingSetup} className="mt-4 border-t border-white/15 pt-4">
+              <summary className="cursor-pointer text-sm font-bold text-lime-300">Set up or reset your password</summary>
+              <form action={requestPasswordSetup} className="mt-4 grid gap-3">
+                <label className="grid gap-2 text-sm">Registration email<input className={field} name="email" type="email" autoComplete="email" maxLength={254} required /></label>
+                <label className="grid gap-2 text-sm">Athlete’s birthdate, if on file<input className={field} name="dob" type="date" /></label>
+                <button className={button}>Email a password setup link</button>
+              </form>
+            </details>
           </details>
-          <section className="mt-3 rounded-xl border border-lime-300/25 bg-lime-300/[0.04] p-4"><h2 className="font-bold text-lime-300">Can’t sign in? Submit jersey information without logging in</h2>
-            <p className="mt-3 mb-4 text-sm text-white/60">This form saves the athlete’s details for coach review. It does not require a portal login.</p>
-            <FamilyInfoIntake />
-          </section>
-          <p className="mt-4 text-xs leading-5 text-white/45">Still stuck? Contact <a className="text-lime-300 underline" href="mailto:dmvattack@gmail.com">dmvattack@gmail.com</a> and include the athlete’s name and age group.</p>
+          <p className="mt-4 text-sm text-white/60">Need help? <a className="text-lime-300 underline" href="mailto:dmvattack@gmail.com">Email DMV Attack</a>.</p>
         </section>
       </> : <>
-        <section className="overflow-hidden rounded-3xl border border-lime-300/25 bg-gradient-to-br from-lime-300/[0.12] via-white/[0.035] to-transparent p-6 sm:p-8">
-          <p className="text-[10px] font-black uppercase tracking-[0.22em] text-lime-300">{user.staff ? "Coach workspace" : "2027 season · Family hub"}</p>
-          <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
-            <div><h1 className="text-3xl font-black sm:text-5xl">{user.staff ? "Jersey requests" : "Your season, in one place."}</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-white/65">{user.staff ? "Review family jersey submissions by team." : "Find your athlete’s team, practice details, tournament calendar, and jersey information here."}</p></div>
-            {!user.staff && <a href="#schedule" className={button}>View schedule</a>}
-          </div>
-          {!user.staff && <nav aria-label="Family hub sections" className="mt-6 flex flex-wrap gap-2">
-            <a className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:border-lime-300" href="#my-athletes">My athlete</a>
-            <a className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:border-lime-300" href={"#schedule-"+(roster[0]?.id || "")}>Schedule</a>
-            <a className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:border-lime-300" href="#jersey">Jersey info</a>
-            <a className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:border-lime-300" href={"#help-"+(roster[0]?.id || "")}>Contact coaches</a>
-          </nav>}
-        </section>
-        {!user.staff && <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-white/45">Athletes</p><p className="mt-2 text-2xl font-black">{roster.length}</p></div>
-          <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-white/45">Teams</p><p className="mt-2 text-lg font-black">{teams.length || "—"}</p></div>
-          <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-white/45">Upcoming events</p><p className="mt-2 text-2xl font-black">{upcomingTournamentCount}</p></div>
-          <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-white/45">Jersey info</p><p className="mt-2 text-lg font-black">{jerseyReadyCount}/{roster.length} saved</p></div>
-        </section>}
+        <h1 className="text-3xl font-black sm:text-4xl">{user.staff ? "Jersey requests" : "Jersey choices"}</h1>
+        {settingPassword && <form action={setFamilyPassword} className="grid max-w-xl gap-3 rounded-xl border border-white/15 p-4">
+          <h2 className="text-xl font-bold">Set your password</h2>
+          <label className="grid gap-2 text-sm">New password (12 characters minimum)<input className={field} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+          <label className="grid gap-2 text-sm">Confirm password<input className={field} name="confirm" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+          <button className={button}>Save password</button>
+        </form>}
         {user.staff && <form className="flex flex-wrap gap-2"><select className={field} name="team" aria-label="Team" defaultValue={team || ""}><option value="">All teams</option>{teams.map(name => <option key={name}>{name}</option>)}</select><button className={button}>Filter by team</button></form>}
         {!roster.length && <section className="rounded-2xl border border-amber-300/25 bg-amber-300/[0.07] p-5"><h2 className="font-black">No accepted players linked yet</h2><p className="mt-2 text-sm leading-6 text-white/65">Contact <a className="text-lime-300 underline" href="mailto:dmvattack@gmail.com">dmvattack@gmail.com</a> and we’ll help connect the family account to the roster.</p></section>}
         <div id="my-athletes" className="space-y-5">
@@ -500,16 +485,12 @@ export default async function FamilyAccess({ searchParams }: {
           const isConfirmed = Boolean(confirmation && confirmation.confirmed_email === row.email && confirmation.confirmed_dob === row.dob);
           const conflicts = user.staff ? (record?.choices ?? []).filter((number: number) => roster.some(other => other.id !== row.id && other.teams.some(name => row.teams.includes(name)) && (saved.get(other.id)?.choices?.includes(number) || saved.get(other.id)?.final_number === number))) : [];
           return <article key={row.id} className="space-y-5 rounded-3xl border border-white/15 bg-white/[0.025] p-4 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-lime-300">{row.teams.join(" · ") || "DMV Attack roster"}</p><h2 className="mt-1 text-2xl font-black">{row.name}</h2></div>
-              {!user.staff && <a href={"#jersey-"+row.id} className="rounded-xl bg-lime-300 px-4 py-2.5 text-sm font-black text-black">Jersey info</a>}</div>
-            {row.id !== sampleId && row.id !== dantePlayer.id && <details className="rounded-2xl border border-white/10 bg-black/25 p-4" open={notice === "registration_changed"}>
-              <summary className="cursor-pointer text-sm font-bold">Registration confirmation · {isConfirmed ? "Confirmed" : "Needs review"}</summary>
-              <div className="mt-3 space-y-2 text-sm text-white/65"><p>Registration email: {row.email || "Missing"}</p><p>Athlete birthdate: {row.dob ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(row.dob)) : "Missing"}</p>
-              {!user.staff && <div className="flex flex-wrap gap-3 pt-2">{!isConfirmed && row.dob && <form action={confirmRegistration}><input type="hidden" name="id" value={row.id} /><input type="hidden" name="dob" value={row.dob} /><button className={button}>Confirm registration details</button></form>}<a className="self-center text-lime-300 underline" href="mailto:dmvattack@gmail.com?subject=DMV%20Attack%20registration%20correction">Request a correction</a></div>}</div>
-            </details>}
-            {!user.staff && <FamilySchedule teams={row.teams} athlete={row.name} now={now} id={row.id} />}
+            <div>
+              <p className="text-xs font-bold text-lime-300">{row.teams.join(" · ") || "DMV Attack roster"}</p>
+              <h2 className="mt-1 text-2xl font-black">{row.name}</h2>
+            </div>
             {!user.staff && <section id={"jersey-"+row.id} className="scroll-mt-6 rounded-2xl border border-white/10 bg-black/30 p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-lime-300">Player details</p><h3 className="mt-1 text-lg font-black">Jersey + profile</h3></div>{record?.choices?.length === 3 && record.jersey_size && <span className="rounded-full bg-lime-300/15 px-3 py-1 text-xs font-bold text-lime-200">Saved</span>}</div>
+              <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-black">Numbers and size</h3></div>{record?.choices?.length === 3 && record.jersey_size && <span className="rounded-full bg-lime-300/15 px-3 py-1 text-xs font-bold text-lime-200">Saved</span>}</div>
               {record?.final_number != null && <p className="mt-3 text-sm">Assigned number <strong>{record.final_number}</strong></p>}
               {record?.choices?.length === 3 && record.jersey_size && <p role="status" className="mt-3 rounded-xl border border-lime-300/25 bg-lime-300/[0.06] p-3 text-sm text-lime-100">Ranked choices: {record.choices.join(" · ")} <span className="mx-1 text-white/30">|</span> Size: {record.jersey_size.startsWith("Y") ? "Youth " : "Adult "}{record.jersey_size.slice(1)}</p>}
               {notice === "locked" && <p role="alert" className="mt-2 text-sm text-amber-200">{notices.locked}</p>}
@@ -521,7 +502,15 @@ export default async function FamilyAccess({ searchParams }: {
               </form>}
             </section>}
             {user.staff && <section className="grid gap-3 rounded-2xl border border-white/10 bg-black/25 p-4 sm:grid-cols-2"><p>Jersey size: {record?.jersey_size || "Pending"}</p><p>Ranked choices: {record?.choices?.join(", ") || "Pending"}</p>{conflicts.length > 0 && <p className="text-amber-200">Shared preferences {conflicts.join(", ")}</p>}{record && row.id !== sampleId && row.id !== dantePlayer.id && <form action={assignNumber} className="flex flex-wrap gap-2"><input type="hidden" name="id" value={row.id} /><input className={field} name="number" type="number" min="0" max="99" required aria-label="Final jersey number" /><button className={button}>Assign number</button></form>}</section>}
-            {!user.staff && <section id={"help-"+row.id} className="rounded-2xl border border-white/10 p-4"><h3 className="font-black">Need help during the season?</h3><p className="mt-1 text-sm text-white/55">Ask about schedule changes, attendance, travel, or your player’s account.</p><a className="mt-3 inline-flex rounded-xl border border-white/20 px-4 py-2.5 text-sm font-bold text-lime-200 hover:border-lime-300" href={coachMessage("family support", row.name)}>Email the coaching staff</a></section>}
+            {row.id !== sampleId && row.id !== dantePlayer.id && <details className="rounded-2xl border border-white/10 bg-black/25 p-4" open={notice === "registration_changed"}>
+              <summary className="cursor-pointer text-sm font-bold">Registration confirmation · {isConfirmed ? "Confirmed" : "Needs review"}</summary>
+              <div className="mt-3 space-y-2 text-sm text-white/65"><p>Registration email: {row.email || "Missing"}</p><p>Athlete birthdate: {row.dob ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(row.dob)) : "Missing"}</p>
+              {!user.staff && <div className="flex flex-wrap gap-3 pt-2">{!isConfirmed && row.dob && <form action={confirmRegistration}><input type="hidden" name="id" value={row.id} /><input type="hidden" name="dob" value={row.dob} /><button className={button}>Confirm registration details</button></form>}<a className="self-center text-lime-300 underline" href="mailto:dmvattack@gmail.com?subject=DMV%20Attack%20registration%20correction">Request a correction</a></div>}</div>
+            </details>}
+            {!user.staff && <details className="rounded-2xl border border-white/10 p-4">
+              <summary className="cursor-pointer text-sm font-bold">Practice and tournament schedule</summary>
+              <div className="mt-4"><FamilySchedule teams={row.teams} athlete={row.name} now={now} id={row.id} /></div>
+            </details>}
           </article>;
         })}
         </div>
