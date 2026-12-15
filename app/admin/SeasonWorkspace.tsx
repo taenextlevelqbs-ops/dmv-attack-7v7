@@ -5,21 +5,47 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import SignOutButton from "./SignOutButton";
 import type { SeasonData } from "./season-data";
 
+type JerseyIntake = {
+  id: string;
+  athlete_first_name: string;
+  athlete_last_name: string;
+  age_group: string;
+  jersey_choices: number[];
+  jersey_size: string;
+  review_status: string;
+  created_at: string;
+};
+type WorkspaceData = SeasonData & { jersey_intakes?: JerseyIntake[] | null };
+
+function completeJersey(choices?: number[], size?: string | null) {
+  return choices?.length === 3 && Boolean(size?.trim());
+}
+
+function testAthlete(first: string, last: string) {
+  return /\b(test|demo|sample)\b/i.test(first + " " + last);
+}
+
+const jerseySizes: Record<string, string> = {
+  YXS: "Youth XS", YS: "Youth S", YM: "Youth M", YL: "Youth L", YXL: "Youth XL",
+  AS: "Adult S", AM: "Adult M", AL: "Adult L", AXL: "Adult XL",
+  A2XL: "Adult 2XL", A3XL: "Adult 3XL", A4XL: "Adult 4XL",
+};
+
 const button = "inline-flex min-h-12 items-center justify-center rounded-xl border border-white/20 px-4 py-3 text-xs font-bold transition hover:border-lime-400 focus-visible:outline-lime-400";
 const panel = "rounded-2xl border border-white/15 bg-white/[0.035] p-5";
 const divisions = ["10U", "12U", "14U", "15U", "18U Green", "18U Yellow"];
 
 export default function SeasonWorkspace({ name, owner, directory = false, jerseys = false }: { name: string; owner: boolean; directory?: boolean; jerseys?: boolean }) {
-  const [data, setData] = useState<SeasonData | null>(null);
+  const [data, setData] = useState<WorkspaceData | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [division, setDivision] = useState("");
   const [status, setStatus] = useState("");
   const [path, setPath] = useState("");
-  const [submittedOnly, setSubmittedOnly] = useState(false);
+  const [submittedOnly, setSubmittedOnly] = useState(jerseys);
   const load = useCallback((signal?: AbortSignal) => {
-    return fetch("/api/admin/command-center", { cache: "no-store", signal })
+    return fetch(jerseys ? "/api/admin/command-center?view=jerseys" : "/api/admin/command-center", { cache: "no-store", signal })
       .then(async response => {
         const json = await response.json();
         if (!response.ok) throw new Error(json.error || "Unable to load season records");
@@ -31,7 +57,7 @@ export default function SeasonWorkspace({ name, owner, directory = false, jersey
         setData(null); setError(e instanceof Error ? e.message : "Unable to load season records");
       })
       .finally(() => { if (!signal?.aborted) setLoading(false); });
-  }, []);
+  }, [jerseys]);
   useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [load]);
   // Refresh expiring private image links while the admin stays open.
   useEffect(() => {
@@ -56,13 +82,23 @@ export default function SeasonWorkspace({ name, owner, directory = false, jersey
   const positions = useMemo(() => [...new Set((data?.registrations ?? [])
     .flatMap(row => [row.primary_position, row.secondary_position])
     .flatMap(value => value?.trim() ? [value.trim()] : []))].sort(), [data]);
-  const acceptedRosterIds = useMemo(() => new Set((data?.assignments ?? []).filter(a => ["ACCEPTED", "ACTIVE"].includes(a.roster_status)).map(a => a.tryout_submission_id)), [data]);
+  const acceptedRosterIds = useMemo(() => new Set(rosterByRegistration.keys()), [rosterByRegistration]);
+  const nameSearch = search.trim().toLowerCase();
+  const pendingJerseyForms = (data?.jersey_intakes ?? [])
+    .filter(row => completeJersey(row.jersey_choices, row.jersey_size) &&
+      !testAthlete(row.athlete_first_name, row.athlete_last_name) &&
+      (row.athlete_first_name + " " + row.athlete_last_name).toLowerCase().includes(nameSearch))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const unrosteredJerseyForms = (data?.registrations ?? []).filter(row =>
+    data?.assignments && !acceptedRosterIds.has(row.id) && completeJersey(row.jersey?.choices, row.jersey?.jersey_size) &&
+    !testAthlete(row.athlete_first_name, row.athlete_last_name) &&
+    (row.athlete_first_name + " " + row.athlete_last_name).toLowerCase().includes(nameSearch));
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     const rows = (data?.registrations ?? []).filter(r => {
       const haystack = [r.athlete_first_name, r.athlete_last_name, r.tryout_id, r.id, r.parent_email, r.parent_guardian_name, r.linked_family_id, r.linked_athlete_id, r.school].join(" ").toLowerCase();
-      return (!jerseys || acceptedRosterIds.has(r.id))
-        && (!submittedOnly || Boolean(r.jersey?.choices.length === 3 && r.jersey.jersey_size))
+      return (!jerseys || (acceptedRosterIds.has(r.id) && !testAthlete(r.athlete_first_name, r.athlete_last_name)))
+        && (!submittedOnly || completeJersey(r.jersey?.choices, r.jersey?.jersey_size))
         && (!term || haystack.includes(term))
         && (!division || r.age_group === division)
         && (!team || rosterByRegistration.get(r.id)?.includes(team))
@@ -126,7 +162,7 @@ export default function SeasonWorkspace({ name, owner, directory = false, jersey
       <section className="mt-8" aria-labelledby="directory"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 id="directory" className="text-xl font-black">Find an athlete</h2><Link className={button} href="/admin/tryouts">Open review tools</Link></div><div className={panel}>
         {jerseys ? <div className="grid gap-3 sm:grid-cols-2"><input className="min-h-12 rounded-xl border border-white/20 bg-black px-4 text-sm" aria-label="Search jersey roster" placeholder="Search athlete name…" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Team" className={button+" bg-black"} value={team} onChange={e=>setTeam(e.target.value)}><option value="">All teams</option>{[...new Set(data?.teams?.map(row => row.name))].sort((a,b)=>a.localeCompare(b, undefined, {numeric:true})).map(name=><option key={name}>{name}</option>)}</select></div> : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><input className="min-h-12 rounded-xl border border-white/20 bg-black px-4 text-sm" aria-label="Search all athletes" placeholder="Name, registration ID, family, email…" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Age group" className={button+" bg-black"} value={division} onChange={e=>setDivision(e.target.value)}><option value="">All divisions</option>{["10U","12U","14U","15U","18U"].map(d=><option key={d}>{d}</option>)}</select><select aria-label="Registration status" className={button+" bg-black"} value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{["REGISTERED","CHECKED_IN","EVALUATING","CALLBACK","OFFERED","ACCEPTED","DECLINED","PASS"].map(s=><option key={s}>{s}</option>)}</select><select aria-label="Entry path" className={button+" bg-black"} value={path} onChange={e=>setPath(e.target.value)}><option value="">All entry paths</option><option value="invited">Direct invitation / guaranteed-play</option><option value="other">Other / entry path not recorded</option></select></div>}
         <p className="mt-4 text-xs text-white/55">Tryout and walk-up records share the same database. Original source labels are shown as recorded; an unknown entry path is never guessed.</p>
-        {directory && <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        {directory && !jerseys && <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <select aria-label="Team" className={button+" bg-black"} value={team} onChange={e=>setTeam(e.target.value)}>
             <option value="">All teams</option>
             {[...new Set(data?.teams?.map(row => row.name))].sort((a,b)=>a.localeCompare(b, undefined, { numeric:true })).map(name=><option key={name}>{name}</option>)}
@@ -142,8 +178,32 @@ export default function SeasonWorkspace({ name, owner, directory = false, jersey
         </div>}
         {(directory || jerseys) && <label className="mt-4 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={submittedOnly} onChange={event => setSubmittedOnly(event.target.checked)} />
-          Show completed jersey submissions only
+          {jerseys ? "Show only rostered players with completed jersey forms" : "Show completed jersey submissions only"}
         </label>}
+        {jerseys && !loading && data && <section aria-labelledby="pending-jersey-forms" className="mt-6 space-y-3 rounded-2xl border border-amber-300/25 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 id="pending-jersey-forms" className="font-black text-amber-200">Jersey forms needing roster review</h3>
+              <p className="mt-1 text-xs text-white/65">These forms are saved. Check the player match before using their choices for an order. Team filters apply to the roster list below.</p>
+            </div>
+            <Link href="/admin/family-info-intakes" className={button}>Match family forms</Link>
+          </div>
+          {data.jersey_intakes == null && <p className="text-sm text-amber-200">Family forms could not be loaded. Refresh to retry.</p>}
+          {data.jersey_intakes != null && pendingJerseyForms.length + unrosteredJerseyForms.length === 0 &&
+            <p className="text-sm text-white/65">No forms needing review match this search.</p>}
+          <ul className="divide-y divide-white/10">
+            {pendingJerseyForms.map(row => <li key={row.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+              <div><p className="font-bold">{row.athlete_first_name} {row.athlete_last_name}</p>
+                <p className="text-xs text-white/60">{row.age_group} on form · {row.review_status === "needs_follow_up" ? "Follow up" : "Awaiting roster match"} · {new Date(row.created_at).toLocaleString("en-US", { timeZone: "America/New_York" })} Eastern</p></div>
+              <p>{row.jersey_choices.map(number => "#" + number).join(" → ")} · {jerseySizes[row.jersey_size] ?? row.jersey_size}</p>
+            </li>)}
+            {unrosteredJerseyForms.map(row => <li key={row.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+              <div><p className="font-bold">{row.athlete_first_name} {row.athlete_last_name}</p>
+                <p className="text-xs text-white/60">Saved choices · No active team assignment</p></div>
+              <p>{row.jersey?.choices.map(number => "#" + number).join(" → ")} · {jerseySizes[row.jersey?.jersey_size ?? ""] ?? row.jersey?.jersey_size}</p>
+            </li>)}
+          </ul>
+        </section>}
         {loading ? <p className="py-10 text-center text-sm" role="status">Loading existing athlete records…</p> : !data?.registrations ? <p className="py-10 text-center text-sm text-amber-200">Registration data unavailable. Refresh to retry.</p> : jerseys ? <><p className="my-4 text-xs text-white/60" aria-live="polite">{filtered.length} accepted athletes · updates every minute</p><div className="space-y-5">{jerseyGroups.map(([teamName, athletes])=><section key={teamName} className="overflow-hidden rounded-2xl border border-white/15"><header className="flex items-center justify-between bg-lime-400/10 px-4 py-3"><h3 className="font-black text-lime-300">{teamName}</h3><span className="text-xs text-white/60">{athletes.length} {athletes.length===1?"athlete":"athletes"}</span></header><div className="divide-y divide-white/10">{athletes.map(r=><article key={r.id} className="grid gap-2 px-4 py-4 sm:grid-cols-[1.1fr_1fr_0.8fr_0.7fr] sm:items-center"><div><p className="font-bold">{r.athlete_first_name} {r.athlete_last_name}</p><p className="text-xs text-white/50">{r.age_group} · {r.primary_position || "Position not recorded"}</p></div><div><p className="text-[10px] uppercase tracking-wider text-white/45">Ranked numbers</p><p className="font-semibold">{r.jersey?.choices?.length===3 ? r.jersey.choices.map(n=>"#"+n).join(" → ") : "Pending"}</p></div><div><p className="text-[10px] uppercase tracking-wider text-white/45">Size</p><p className="font-semibold">{r.jersey?.jersey_size ? (r.jersey.jersey_size.startsWith("Y") ? "Youth " : "Adult ") + r.jersey.jersey_size.slice(1) : "Pending"}</p></div><div><p className="text-[10px] uppercase tracking-wider text-white/45">Final number</p><p className="font-semibold">{r.jersey?.final_number != null ? "#"+r.jersey.final_number : "Not assigned"}</p></div></article>)}</div></section>)}</div>{!filtered.length && <p className="py-8 text-center text-sm text-white/60">No accepted athletes match this team or search.</p>}</> : <><p className="my-4 text-xs text-white/60" aria-live="polite">{filtered.length} matching registrations</p><div className="grid gap-3 lg:grid-cols-2">{(directory?filtered:filtered.slice(0,6)).map(r=><article key={r.id} className="overflow-hidden rounded-xl border border-white/15 p-4">
           {!jerseys && <Link href={`/admin/tryouts?registration=${encodeURIComponent(r.id)}`} className={`mb-3 flex items-center justify-center overflow-hidden rounded-xl bg-white/5 ${directory ? "h-16 w-16" : "h-64"}`} aria-label={`View photo and registration for ${r.athlete_first_name} ${r.athlete_last_name}`}>
             {r.headshot_url ? <Image unoptimized width={640} height={640} src={r.headshot_url} alt={`${r.athlete_first_name} ${r.athlete_last_name}`} className={`h-full w-full ${directory ? "object-cover" : "object-contain"}`} /> : <span className="px-4 text-center text-sm text-white/55">{r.has_headshot ? "Photo unavailable — refresh records to retry" : "No photo uploaded"}</span>}
