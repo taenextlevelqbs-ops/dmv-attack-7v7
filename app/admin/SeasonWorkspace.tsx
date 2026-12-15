@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import SignOutButton from "./SignOutButton";
-import type { SeasonData } from "./season-data";
+import type { Registration, SeasonData } from "./season-data";
 
 type JerseyIntake = {
   id: string;
@@ -34,6 +34,93 @@ const jerseySizes: Record<string, string> = {
 const button = "inline-flex min-h-12 items-center justify-center rounded-xl border border-white/20 px-4 py-3 text-xs font-bold transition hover:border-lime-400 focus-visible:outline-lime-400";
 const panel = "rounded-2xl border border-white/15 bg-white/[0.035] p-5";
 const divisions = ["10U", "12U", "14U", "15U", "18U Green", "18U Yellow"];
+
+type SavedJersey = NonNullable<Registration["jersey"]>;
+
+function ManualJerseyEntry({ players, rosters, onSaved }: {
+  players: Registration[];
+  rosters: Map<string, string[]>;
+  onSaved: (id: string, jersey: SavedJersey) => void;
+}) {
+  const [id, setId] = useState("");
+  const [choices, setChoices] = useState(["", "", ""]);
+  const [size, setSize] = useState("");
+  const [version, setVersion] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState(false);
+  const player = players.find(row => row.id === id);
+  const locked = player?.jersey?.final_number != null;
+  const stale = Boolean(player && (player.jersey?.updated_at ?? null) !== version);
+  const fields = "min-h-11 rounded-lg border border-white/25 bg-black px-3 py-2 text-sm text-white";
+  const selectPlayer = (nextId: string) => {
+    const selected = players.find(row => row.id === nextId);
+    setId(nextId);
+    setChoices([0, 1, 2].map(index => selected?.jersey?.choices?.[index]?.toString() ?? ""));
+    setSize(selected?.jersey?.jersey_size ?? "");
+    setVersion(selected?.jersey?.updated_at ?? null);
+    setMessage("");
+    setFailed(false);
+  };
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!player || locked || stale || saving) return;
+    setSaving(true);
+    setFailed(false);
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/jersey-entry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ registration_id: player.id, choices: choices.map(Number), jersey_size: size, updated_at: version }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.jersey) throw new Error(result.error || "Couldn’t save jersey preferences.");
+      onSaved(player.id, result.jersey);
+      setVersion(result.jersey.updated_at);
+      setMessage(`Saved jersey preferences for ${player.athlete_first_name} ${player.athlete_last_name}.`);
+    } catch (err) {
+      setFailed(true);
+      setMessage(err instanceof Error ? err.message : "Couldn’t save jersey preferences.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <section id="manual-jersey-entry" aria-labelledby="manual-jersey-title" className={panel + " mb-6 scroll-mt-6"}>
+    <h2 id="manual-jersey-title" className="text-xl font-black">Enter jersey preferences</h2>
+    <p className="mt-2 text-sm text-white/65">Use this when a family sends jersey preferences by text or email. Saved choices appear on the roster below.</p>
+    <form onSubmit={save} className="mt-4 space-y-4">
+      <label className="grid gap-1 text-sm">Roster player
+        <select className={fields} value={id} onChange={event => selectPlayer(event.target.value)} required disabled={saving}>
+          <option value="">Choose a player</option>
+          {players.map(row => <option key={row.id} value={row.id}>{row.athlete_first_name} {row.athlete_last_name} · {rosters.get(row.id)?.join(", ")} · {row.tryout_id}</option>)}
+        </select>
+      </label>
+      {player && <fieldset disabled={saving || locked || stale} className="grid gap-3 sm:grid-cols-4 disabled:opacity-60">
+        <legend className="sr-only">Ranked jersey preferences</legend>
+        {choices.map((choice, index) => <label key={index} className="grid gap-1 text-sm">
+          {index === 0 ? "First choice" : index === 1 ? "Second choice" : "Third choice"}
+          <input className={fields} type="text" inputMode="numeric" pattern="[0-9]{1,2}" maxLength={2} value={choice}
+            onChange={event => setChoices(previous => previous.map((value, i) => i === index ? event.target.value : value))} required />
+        </label>)}
+        <label className="grid gap-1 text-sm">Jersey size
+          <select className={fields} value={size} onChange={event => setSize(event.target.value)} required>
+            <option value="">Choose a size</option>
+            {Object.entries(jerseySizes).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          </select>
+        </label>
+      </fieldset>}
+      {locked && <p className="text-sm text-amber-200">This player already has a final jersey number. Their preferences are locked.</p>}
+      {stale && !locked && <button type="button" className={button} onClick={() => selectPlayer(id)}>Load newer saved preferences</button>}
+      <button type="submit" className={button + " border-lime-400/60 text-lime-300 disabled:opacity-50"} disabled={!player || locked || stale || saving}>
+        {saving ? "Saving…" : "Save jersey preferences"}
+      </button>
+      {message && <p role={failed ? "alert" : "status"} className={failed ? "text-sm text-amber-200" : "text-sm text-lime-200"}>{message}</p>}
+    </form>
+  </section>;
+}
 
 export default function SeasonWorkspace({ name, owner, directory = false, jerseys = false }: { name: string; owner: boolean; directory?: boolean; jerseys?: boolean }) {
   const [data, setData] = useState<WorkspaceData | null>(null);
@@ -83,6 +170,10 @@ export default function SeasonWorkspace({ name, owner, directory = false, jersey
     .flatMap(row => [row.primary_position, row.secondary_position])
     .flatMap(value => value?.trim() ? [value.trim()] : []))].sort(), [data]);
   const acceptedRosterIds = useMemo(() => new Set(rosterByRegistration.keys()), [rosterByRegistration]);
+  const jerseyEntryPlayers = useMemo(() => !jerseys ? [] : (data?.registrations ?? [])
+    .filter(row => acceptedRosterIds.has(row.id) && !testAthlete(row.athlete_first_name, row.athlete_last_name))
+    .sort((a, b) => a.athlete_last_name.localeCompare(b.athlete_last_name) || a.athlete_first_name.localeCompare(b.athlete_first_name)),
+  [acceptedRosterIds, data, jerseys]);
   const nameSearch = search.trim().toLowerCase();
   const pendingJerseyForms = (data?.jersey_intakes ?? [])
     .filter(row => completeJersey(row.jersey_choices, row.jersey_size) &&
@@ -152,6 +243,13 @@ export default function SeasonWorkspace({ name, owner, directory = false, jersey
       {!!data?.problems.length && <div role="alert" className="mb-5 rounded-xl border border-amber-300/40 p-4 text-sm text-amber-100">{data.problems.join(" ")} Unavailable values are shown as —, never zero.</div>}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">{[["Registrations",data?.registrations?.length],["Accepted · 2027",accepted],["Athlete profiles",data?.athlete_count],["Families",data?.family_count]].map(([label,value])=><div key={label} className={panel}><p className="text-[10px] font-bold uppercase tracking-widest text-white/60">{label}</p><p className="mt-3 text-3xl font-black">{loading ? "…" : value ?? "—"}</p></div>)}</div>
       {data && <p className="mb-6 text-xs text-white/55">Records read {new Date(data.fetched_at).toLocaleString("en-US",{timeZone:"America/New_York"})} Eastern. Registration totals include every entry path; acceptance is counted from active 2027 rosters.</p>}
+      {jerseys && !loading && data?.registrations && data.assignments && <ManualJerseyEntry players={jerseyEntryPlayers} rosters={rosterByRegistration}
+        onSaved={(id, jersey) => {
+          setData(current => current?.registrations ? {
+            ...current,
+            registrations: current.registrations.map(row => row.id === id ? { ...row, jersey } : row),
+          } : current);
+        }} />}
       {!directory && <><section aria-labelledby="quick-actions"><h2 id="quick-actions" className="mb-4 text-xl font-black">Make your next move</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{actions.map(([title,desc,href])=><Link key={href} href={href} className={panel+" min-h-32 transition hover:border-lime-400/60"}><h3 className="font-black text-lime-400">{title} <span aria-hidden>→</span></h3><p className="mt-3 text-xs leading-6 text-white/60">{desc}</p></Link>)}</div></section>
       <section className="mt-8" aria-labelledby="season-teams"><div className="mb-4 flex items-center justify-between"><h2 id="season-teams" className="text-xl font-black">Six teams. One program.</h2><Link className={button} href="/admin/teams">Manage rosters</Link></div><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{divisions.map(label=>{
         const matches = data?.teams?.filter(t=>t.name.toLowerCase()===label.toLowerCase()) || [];
