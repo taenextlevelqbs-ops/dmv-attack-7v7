@@ -4,6 +4,7 @@ import LiveTryoutArrivals from "@/components/live-tryout-arrivals";
 import {requestJson} from "@/lib/http.mjs";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import EvaluationPanel from "./EvaluationPanel";
 import OfferPanel from "./OfferPanel";
 import { useEffect, useMemo, useState } from "react";
@@ -11,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 type Registration = {
   id: string;
   tryout_id: string;
+  linked_athlete_id?: string | null;
 
   athlete_first_name: string;
   athlete_last_name: string;
@@ -106,6 +108,41 @@ function readableStatus(status: string) {
   return status.replaceAll("_", " ");
 }
 
+function hasAcceptedPlacement(player: Registration) {
+  return player.status === "ACCEPTED" ||
+    player.assigned_teams?.some(team => team.status === "ACCEPTED" || team.status === "ACTIVE") === true;
+}
+
+function identityName(player: Registration) {
+  return `${player.athlete_first_name} ${player.athlete_last_name}`
+    .normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function sameReviewAthlete(a: Registration, b: Registration) {
+  if (a.linked_athlete_id && a.linked_athlete_id === b.linked_athlete_id) return true;
+  const name = identityName(a);
+  if (!name || name !== identityName(b)) return false;
+  if (a.date_of_birth && b.date_of_birth) return a.date_of_birth === b.date_of_birth;
+  const email = a.parent_email?.trim().toLowerCase();
+  return Boolean(email && email === b.parent_email?.trim().toLowerCase());
+}
+
+function reviewCandidates(registrations: Registration[]) {
+  const accepted = registrations.filter(hasAcceptedPlacement);
+  const candidates = registrations.filter(player =>
+    !hasAcceptedPlacement(player) &&
+    !/\b(test|demo|sample)\b/i.test(`${player.athlete_first_name} ${player.athlete_last_name}`) &&
+    !accepted.some(other => sameReviewAthlete(player, other))
+  );
+  candidates.sort((a, b) =>
+    Number(b.tryout_checked_in === true) - Number(a.tryout_checked_in === true) ||
+    b.submitted_at.localeCompare(a.submitted_at)
+  );
+  return candidates.filter((player, index) =>
+    !candidates.slice(0, index).some(other => sameReviewAthlete(player, other))
+  );
+}
+
 
 function ParentMessage({ registration }: { registration: Registration }) {
   const athlete = registration.athlete_first_name;
@@ -133,6 +170,8 @@ function ParentMessage({ registration }: { registration: Registration }) {
 }
 
 export default function AdminTryoutsPage() {
+  const searchParams = useSearchParams();
+  const reviewOnly = searchParams.get("view") === "review";
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [loading, setLoading] = useState(true);
   const [teams, setTeams] = useState<{id:string;name:string;age_group:string;season:string}[]>([]);
@@ -147,6 +186,13 @@ export default function AdminTryoutsPage() {
   const [groupBy, setGroupBy] = useState<"division" | "position" | "school">("division");
   const [cutoff, setCutoff] = useState("");
   const [showCards, setShowCards] = useState(false);
+  const [includeClosedDecisions, setIncludeClosedDecisions] = useState(false);
+
+  const review = useMemo(() => reviewOnly ? reviewCandidates(registrations) : [], [registrations, reviewOnly]);
+  const closedCount = review.filter(player => ["PASS", "DECLINED"].includes(player.status)).length;
+  const currentView = useMemo(() => reviewOnly
+    ? review.filter(player => includeClosedDecisions || !["PASS", "DECLINED"].includes(player.status))
+    : registrations, [reviewOnly, review, includeClosedDecisions, registrations]);
 
   const positions = useMemo(() => [...new Set(registrations.flatMap(player =>
     [player.primary_position, player.secondary_position].map(value => value?.trim().toUpperCase() || "").filter(Boolean)
@@ -239,12 +285,13 @@ export default function AdminTryoutsPage() {
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
 
-    return registrations.filter((registration) => {
+    return currentView.filter((registration) => {
       const matchesDivision =
         division === "ALL" ||
         registration.age_group === division;
 
       const matchesStatus =
+        (reviewOnly && status === "ACCEPTED") ||
         status === "ALL" ||
         registration.status === status;
 
@@ -274,7 +321,7 @@ export default function AdminTryoutsPage() {
         matchesSearch && (attendance === "ALL" || (attendance === "CHECKED_IN" ? registration.tryout_checked_in === true : registration.tryout_checked_in !== true))
       );
     });
-  }, [registrations, search, division, status, attendance, position, school]);
+  }, [currentView, reviewOnly, search, division, status, attendance, position, school]);
 
   const groups = useMemo(() => {
     const grouped = new Map<string, Registration[]>();
@@ -286,11 +333,12 @@ export default function AdminTryoutsPage() {
       grouped.set(label, group);
     }
     for (const group of grouped.values()) {
-      group.sort((a,b) => a.athlete_last_name.localeCompare(b.athlete_last_name)
+      group.sort((a,b) => (reviewOnly ? Number(b.tryout_checked_in === true) - Number(a.tryout_checked_in === true) : 0)
+        || a.athlete_last_name.localeCompare(b.athlete_last_name)
         || a.athlete_first_name.localeCompare(b.athlete_first_name));
     }
     return [...grouped].sort(([a],[b]) => a.localeCompare(b, undefined, {numeric:true}));
-  }, [filtered, groupBy]);
+  }, [filtered, groupBy, reviewOnly]);
 
   const counts = useMemo(() => {
     return {
@@ -335,15 +383,19 @@ export default function AdminTryoutsPage() {
           </div>
 
           <h1 className="mt-3 text-4xl font-black uppercase md:text-6xl">
-            Tryout Command Center
+            {reviewOnly ? "Roster Review" : "Tryout Command Center"}
           </h1>
 
           <p className="mt-4 max-w-3xl text-sm leading-7 text-white/50">
-            Manage registrations, check-in, evaluations,
-            callbacks, offers and roster decisions.
+            {reviewOnly
+              ? "Revisit athletes without an accepted roster spot. Within each group, players with a recorded check-in appear first. Open Details & notes to review the player."
+              : "Manage registrations, check-in, evaluations, callbacks, offers and roster decisions."}
           </p>
 
           <div className="mt-5 flex flex-wrap gap-3">
+            <Link href={reviewOnly ? "/admin/tryouts" : "/admin/tryouts?view=review"} className="rounded-full bg-lime-400 px-6 py-3 text-xs font-black text-black">
+              {reviewOnly ? "All Tryout Registrations" : "Review Unrostered Players"}
+            </Link>
             <Link
               href="/admin/tryouts/check-in"
               className="rounded-full bg-lime-400 px-6 py-3 text-xs font-black uppercase tracking-[0.15em] text-black"
@@ -369,7 +421,15 @@ export default function AdminTryoutsPage() {
 
         <LiveTryoutArrivals onChange={()=>{void loadRegistrations();}}/>
 
-        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {reviewOnly ? (
+          <div className="mt-8 rounded-2xl border border-white/15 p-4 text-sm">
+            <p className="font-bold">{currentView.length} players · {currentView.filter(player => player.tryout_checked_in === true).length} checked in</p>
+            <label className="mt-3 flex items-center gap-2">
+              <input type="checkbox" checked={includeClosedDecisions} onChange={event => setIncludeClosedDecisions(event.target.checked)} />
+              Include passed or declined players ({closedCount})
+            </label>
+          </div>
+        ) : <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
             ["Registrations", counts.total],
             ["Checked In", counts.checkedIn],
@@ -389,7 +449,7 @@ export default function AdminTryoutsPage() {
               </div>
             </div>
           ))}
-        </div>
+        </div>}
 
         <div className="mt-6">
           <label className="text-sm font-bold">Tryout attendance
@@ -420,11 +480,11 @@ export default function AdminTryoutsPage() {
           </select>
 
           <select
-            value={status}
+            value={reviewOnly && status === "ACCEPTED" ? "ALL" : status}
             onChange={(event) => setStatus(event.target.value)}
             className="rounded-2xl border border-white/10 bg-black px-5 py-4 text-sm font-bold outline-none focus:border-lime-400"
           >
-            {statuses.map((item) => (
+            {statuses.filter(item => !reviewOnly || item !== "ACCEPTED").map((item) => (
               <option key={item} value={item}>
                 {item === "ALL"
                   ? "All Statuses"
@@ -441,7 +501,7 @@ export default function AdminTryoutsPage() {
         )}
 
         <div className="mt-6 text-xs font-black uppercase tracking-[0.18em] text-white/35">
-          Showing {filtered.length} of {registrations.length} athletes
+          Showing {filtered.length} of {currentView.length} athletes
         </div>
 
         <div className="mt-4 grid gap-3 rounded-2xl border border-white/15 p-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -465,9 +525,10 @@ export default function AdminTryoutsPage() {
           </label>
           <p className="text-xs text-white/65 sm:col-span-2 xl:col-span-4">Enter your league’s cutoff to see each player’s age on that date. Confirm eligible divisions and play-up rules with your league.</p>
         </div>
-        <button type="button" onClick={()=>setShowCards(!showCards)} className="mt-4 rounded-xl border border-lime-400/60 px-4 py-2 text-sm font-bold text-lime-300">{showCards ? "Show player list" : "Show player cards"}</button>
+        {!reviewOnly && <button type="button" onClick={()=>setShowCards(!showCards)} className="mt-4 rounded-xl border border-lime-400/60 px-4 py-2 text-sm font-bold text-lime-300">{showCards ? "Show player list" : "Show player cards"}</button>}
+        {reviewOnly && !error && filtered.length === 0 && <p className="mt-5 text-sm text-white/65">No players match these filters.</p>}
 
-        {!showCards && <div className="mt-5 space-y-5">
+        {(!showCards || reviewOnly) && <div className="mt-5 space-y-5">
           {groups.map(([label, players]) => (
             <section key={label} className="rounded-2xl border border-white/15">
               <h2 className="border-b border-white/15 px-4 py-3 text-lg font-black">{label} <span className="text-sm font-normal text-white/65">· {players.length} players</span></h2>
@@ -488,8 +549,8 @@ export default function AdminTryoutsPage() {
           ))}
         </div>}
 
-        <div hidden={!showCards} className={showCards ? "mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3" : "hidden"}>
-          {showCards && filtered.map((registration) => (
+        <div hidden={!showCards || reviewOnly} className={showCards && !reviewOnly ? "mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3" : "hidden"}>
+          {showCards && !reviewOnly && filtered.map((registration) => (
             <article
               key={registration.id}
               className="overflow-hidden rounded-[30px] border border-white/10 bg-white/[0.03]"
