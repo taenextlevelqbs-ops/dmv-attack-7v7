@@ -8,7 +8,7 @@ const programs = [
   {
     eyebrow: "01 / 7v7 Football",
     title: "Find Your Team.",
-    description: "Competitive football for 10U, 12U, 14U, 15U and 18U. Build your game, compete together and prepare for what comes next.",
+    description: "Competitive football for 10U, 12U / 13U, 14U, 15U and 18U. Build your game, compete together and prepare for what comes next.",
     image: "/fullteam.jpeg",
     href: "/contact",
     action: "Ask about roster openings",

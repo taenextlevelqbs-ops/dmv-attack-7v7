@@ -15,8 +15,8 @@ const divisions = [
     description: "Fundamentals, football IQ and competitive development.",
   },
   {
-    label: "12U",
-    description: "Position development and increased competitive reps.",
+    label: "12U / 13U",
+    description: "One team for 12U and 13U athletes, focused on position development and competitive reps.",
   },
   {
     label: "14U",

@@ -6,6 +6,7 @@ type Invite={age_group:string|null;intended_athlete:string|null;general:boolean}
 const input="mt-2 w-full min-w-0 rounded-xl border border-white/20 bg-black px-4 py-3 text-white outline-none focus:border-lime-400";
 const positions=["Quarterback","Running Back","Wide Receiver","Tight End","Defensive Back","Linebacker","Athlete / Multiple Positions"];
 const fieldName=(index:number,name:string)=>`athlete-${index}:${name}`;
+const divisionLabel=(division:string)=>division==="12U"?"12U / 13U":division;
 export default function DirectInvitePage(){
  const params=useParams<{token:string}>(),router=useRouter();
  const token=params.token;
@@ -56,7 +57,7 @@ export default function DirectInvitePage(){
   <p className="text-sm font-black uppercase tracking-[0.2em] text-lime-400">DMV ATTACK 7v7 · Private Invitation</p>
   <h1 className="mt-4 text-4xl font-black uppercase sm:text-6xl">Welcome To The Attack.</h1>
   <p className="mt-5 text-white/70">Complete one family registration for all invited athletes, including children in different age divisions. Parent and emergency contact details are entered once; each athlete needs their own details and headshot. No tryout fee is required. Staff will verify each player&apos;s information before final roster acceptance.</p>
-  <p className="mt-4 rounded-2xl border border-lime-400/40 bg-lime-400/10 p-4 font-bold text-lime-300">Division: {invite.age_group??"Select an age group for each athlete"}{invite.intended_athlete?` · Invited athlete: ${invite.intended_athlete}`:""}</p>
+  <p className="mt-4 rounded-2xl border border-lime-400/40 bg-lime-400/10 p-4 font-bold text-lime-300">Division: {invite.age_group?divisionLabel(invite.age_group):"Select an age group for each athlete"}{invite.intended_athlete?` · Invited athlete: ${invite.intended_athlete}`:""}</p>
   <form onSubmit={submit} className="mt-8 space-y-7">
    {Array.from({length:childCount},(_,index)=>(
    <section key={index} className="grid gap-4 rounded-2xl border border-white/15 p-5 sm:grid-cols-2">
@@ -69,8 +70,8 @@ export default function DirectInvitePage(){
     <label className="text-sm">Grade *<select required name={fieldName(index,"Grade")} className={input}><option value="">Select</option>{["2nd","3rd","4th","5th","6th","7th","8th","9th","10th","11th","12th"].map(x=><option key={x}>{x}</option>)}</select></label>
     <label className="text-sm">Age Division *{invite.general?<select name={fieldName(index,"Tryout Division")} required className={input}>
 <option value="">Select athlete age group</option>
-{["10U","12U","14U","15U","18U"].map(d=><option key={d} value={d}>{d}</option>)}
-</select>:<input readOnly value={invite.age_group??""} className={input}/>}</label>
+{["10U","12U","14U","15U","18U"].map(d=><option key={d} value={d}>{divisionLabel(d)}</option>)}
+</select>:<input readOnly value={divisionLabel(invite.age_group??"")} className={input}/>}</label>
     <label className="text-sm">Graduation year<input type="number" min="2027" max="2040" name={fieldName(index,"Graduation Year")} className={input}/></label>
     <label className="text-sm">Primary position *<select required name={fieldName(index,"Primary Position")} className={input}><option value="">Select</option>{positions.map(x=><option key={x}>{x}</option>)}</select></label>
     <label className="text-sm">Secondary position<select name={fieldName(index,"Secondary Position")} className={input}><option value="">None</option>{positions.map(x=><option key={x}>{x}</option>)}</select></label>
