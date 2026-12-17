@@ -4,6 +4,7 @@ import { after, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { SELF_CHECKIN_CLOSE } from "@/lib/self-checkin.mjs";
 import { sendTryoutCheckinEmail } from "@/lib/tryout-checkin-email";
+import { jerseyNumberFields, readJerseyPreferences } from "@/lib/jersey-preferences";
 
 export const runtime = "nodejs";
 
@@ -78,6 +79,15 @@ export async function POST(request: Request) {
       if(inviteError||!invitation||invitation.revoked_at||invitation.use_count>=invitation.max_uses||Date.parse(invitation.expires_at)<=Date.now())
         return NextResponse.json({error:"This invitation is no longer valid. Contact DMV Attack for a new private link."},{status:404});
       invitedDivision=invitation.age_group;
+    }
+
+    const hasJerseyFields = invitationHash && [...jerseyNumberFields, "Jersey Size"].some((field) => form.has(field));
+    const jersey = hasJerseyFields ? readJerseyPreferences(form) : null;
+    if (hasJerseyFields && !jersey) {
+      return NextResponse.json(
+        { error: "Enter three different jersey numbers from 0 to 99 and select a size." },
+        { status: 400 }
+      );
     }
 
     const firstName = getText(form, "Athlete First Name");
@@ -386,9 +396,23 @@ export async function POST(request: Request) {
         console.error("Direct invitation registration lookup failed",createdError);
         return NextResponse.json({error:"Player information saved, but invitation confirmation requires staff review. Please contact DMV Attack."},{status:500});
       }
+      if (jersey) {
+        const { error: jerseyError } = await supabase.from("family_jersey_choices")
+          .insert({ registration_id: created.id, ...jersey });
+        if (jerseyError) {
+          console.error("Direct invitation jersey save failed", jerseyError);
+          await supabase.from("tryout_submissions").delete().eq("id", created.id);
+          await supabase.storage.from("tryout-headshots").remove([storagePath]);
+          return NextResponse.json(
+            { error: "Unable to save the jersey preferences. Please try again." },
+            { status: 500 }
+          );
+        }
+      }
       const {data:claimed,error:claimError}=await supabase.rpc("redeem_direct_roster_invite",{p_hash:invitationHash,p_submission_id:created.id});
       if(claimError || !claimed){
         // If another submission consumed this link concurrently, remove the unclaimed record and photo.
+        if (jersey) await supabase.from("family_jersey_choices").delete().eq("registration_id", created.id);
         await supabase.from("tryout_submissions").delete().eq("id",created.id);
         await supabase.storage.from("tryout-headshots").remove([storagePath]);
         return NextResponse.json({error:"This invitation is no longer available. Please contact DMV Attack."},{status:409});

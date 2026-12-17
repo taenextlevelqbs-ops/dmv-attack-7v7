@@ -1,6 +1,7 @@
 "use client";
 import {useParams,useRouter} from "next/navigation";
 import {useEffect,useRef,useState,type FormEvent} from "react";
+import {jerseyNumberFields,jerseySizes,readJerseyPreferences} from "@/lib/jersey-preferences";
 type Invite={age_group:string|null;intended_athlete:string|null;general:boolean};
 const input="mt-2 w-full min-w-0 rounded-xl border border-white/20 bg-black px-4 py-3 text-white outline-none focus:border-lime-400";
 const positions=["Quarterback","Running Back","Wide Receiver","Tight End","Defensive Back","Linebacker","Athlete / Multiple Positions"];
@@ -30,6 +31,9 @@ export default function DirectInvitePage(){
     playerForm.set("Direct Invitation Token",token);
     playerForm.set("Tryout Division",invite.age_group??String(playerForm.get("Tryout Division")||""));
     playerForm.set("Form Type","DMV Attack Direct Player Invitation");
+    if (!readJerseyPreferences(playerForm)) {
+      throw new Error(`Athlete ${index+1}: Enter three different jersey numbers from 0 to 99 and select a size.`);
+    }
     const headshot=playerForm.get("Athlete Headshot");
     if(headshot instanceof File && headshot.size>4*1024*1024) throw new Error(`Athlete ${index+1}: Headshot must be 4MB or smaller. Choose a smaller JPG, PNG or WEBP. Your other entries are still here; do not refresh.`);
     const r=await fetch("/api/tryouts/register",{method:"POST",headers:{Accept:"application/json"},body:playerForm});
@@ -78,6 +82,22 @@ export default function DirectInvitePage(){
     <label className="text-sm sm:col-span-2">Athlete social handle<input name={fieldName(index,"Athlete Social Media")} className={input}/></label>
     <label className="text-sm sm:col-span-2">Football background / accomplishments<textarea name={fieldName(index,"Football Background")} rows={4} className={input} placeholder="Teams, awards, camps, stats, achievements or recruiting information" /></label>
     <label className="text-sm sm:col-span-2">Athlete headshot (JPG, PNG or WEBP, max 4 MB) *<input required type="file" accept="image/jpeg,image/png,image/webp" name={fieldName(index,"Athlete Headshot")} className={input}/></label>
+    <fieldset className="grid gap-4 border-t border-white/15 pt-4 sm:col-span-2 sm:grid-cols-3">
+     <legend className="pr-3 text-lg font-bold">Jersey preferences</legend>
+     <p className="text-sm text-white/75 sm:col-span-3">Choose three different numbers in order of preference. Coaches will confirm the final number.</p>
+     {jerseyNumberFields.map((name, choiceIndex) => (
+      <label key={name} className="text-sm">Choice {choiceIndex + 1} *
+       <input required inputMode="numeric" pattern="[0-9]{1,2}" maxLength={2} name={fieldName(index,name)} className={input}/>
+      </label>
+     ))}
+     <label className="text-sm sm:col-span-3">Jersey size *
+      <select required name={fieldName(index,"Jersey Size")} className={input}>
+       <option value="">Select size</option>
+       {Object.entries(jerseySizes).map(([size,label]) => <option key={size} value={size}>{label}</option>)}
+      </select>
+     </label>
+     <p className="text-sm text-white/75 sm:col-span-3">Jerseys have a close, compression-style fit.</p>
+    </fieldset>
    </section>
    ))}
    {invite.general&&<div className="flex flex-wrap items-center justify-between gap-3">
