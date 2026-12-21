@@ -628,8 +628,42 @@ try {
       assert.equal(notices.length,seasonEmails.length);assert.ok(notices.every(n=>n.state==="SENT"));
       await portal.getByRole("heading",{name:"Recent automatic payment emails"}).waitFor();
     }
-    await guest.goto(origin+"/payments");await guest.getByRole("radio",{name:"$750 — full season fee",exact:true}).check();
+    // A second fixture athlete verifies the full payment through Checkout and the owner ledger.
+    const fullId=crypto.randomUUID(), fullEmail="full@example.invalid";
+    registrations.push({...registrations[0],id:fullId,tryout_id:"DMV-FIXTURE-FULL",athlete_first_name:"Full",athlete_last_name:"Example",parent_email:fullEmail});
+    await db.query("insert into tryout_submissions(id,athlete_first_name,athlete_last_name,parent_email) values($1,'Full','Example',$2)",[fullId,fullEmail]);
+    await db.query("insert into team_fee_accounts(registration_id,team_id,season,fee_cents,created_by) values($1,$2,'2027',75000,$3)",[fullId,team,owner]);
+    await guest.goto(origin+"/payments");
+    await guest.getByLabel("Athlete’s full name").fill("Full Example");
+    await guest.getByLabel("Parent / guardian registration email").fill(fullEmail);
+    await guest.getByLabel("Age group").selectOption("12U/13U");
+    await guest.getByRole("radio",{name:"$750 — full season fee",exact:true}).check();
     assert.ok(await guest.getByText("$750.00",{exact:true}).isVisible());
+    await guest.getByRole("button",{name:"Continue to secure payment"}).click();
+    await guest.getByRole("heading",{name:"Synthetic checkout only"}).waitFor();
+    const fullSession=[...seasonSessions.values()].at(-1);assert.equal(fullSession.amount_total,75000);
+    const countBefore=seasonEmails.length;fullSession.payment_status="paid";fullSession.status="complete";
+    await webhook(fullSession);await webhook(fullSession);
+    assert.equal(seasonEmails.length,countBefore+2);
+    const fullFinance=await (await ownerContext.request.get(origin+"/api/admin/finance")).json();
+    const fullAccount=fullFinance.accounts.find(a=>a.registration_id===fullId);
+    assert.equal(fullAccount.paid_cents,75000);assert.equal(fullAccount.balance_cents,0);
+    await portal.goto(origin+"/admin/payments");
+    const fullArticle=portal.locator("article").filter({hasText:"Full Example"});
+    await fullArticle.waitFor();
+    assert.equal(await fullArticle.getByText("Paid",{exact:true}).locator("..").locator("strong").innerText(),"$750.00");
+    assert.equal(await fullArticle.getByText("Owes",{exact:true}).locator("..").locator("strong").innerText(),"$0.00");
+    // A mismatched registration goes to coach review and never creates a payment or email.
+    const beforeReview=seasonSessions.size, beforeNotices=seasonEmails.length;
+    await guest.goto(origin+"/payments");
+    await guest.getByLabel("Athlete’s full name").fill("Unknown Example");
+    await guest.getByLabel("Parent / guardian registration email").fill("unknown@example.invalid");
+    await guest.getByLabel("Age group").selectOption("15U");
+    await guest.getByRole("button",{name:"Continue to secure payment"}).click();
+    await guest.getByRole("heading",{name:"Details received for coach review"}).waitFor();
+    assert.equal(seasonSessions.size,beforeReview);assert.equal(seasonEmails.length,beforeNotices);
+    await portal.goto(origin+"/admin/payments");
+    await portal.getByText("Unknown Example · 15U",{exact:false}).waitFor();
     assert.deepEqual(databaseErrors,[]);
     console.log("SEASON PORTAL PASS: public selectors, synthetic checkout, signed webhook, actual SQL, owner-only ledger, balance rendering, duplicate suppression and fake notifications. No real provider calls.");
     await guestContext.close();await ownerContext.close();
