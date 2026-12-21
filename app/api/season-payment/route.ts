@@ -1,5 +1,5 @@
 import { sameOrigin, privateHeaders } from "@/lib/admin/api";
-import { stripeClient, stripeDatabase } from "@/lib/finance/stripe";
+import { stripeClient, stripeDatabase, assertDmvMerchant } from "@/lib/finance/stripe";
 import { allRows } from "@/lib/admin/pagination";
 import { parsePayment, matchPaymentAccount, SEASON, seasonPaymentMode } from "@/lib/finance/season-payment.mjs";
 
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const mode = seasonPaymentMode(process.env);
   if (mode === "disabled") return response({ error: "Payments are not enabled in this preview." }, 503);
   if (!sameOrigin(request)) return response({ error: "Request origin rejected." }, 403);
-  let input;
+  let input: ReturnType<typeof parsePayment>;
   try {
     const raw = await request.text();
     if (raw.length > 4096) return response({ error: "Request too large." }, 413);
@@ -18,8 +18,7 @@ export async function POST(request: Request) {
   } catch { return response({ error: "Check the athlete name, email and payment amount." }, 400); }
   try {
     const stripe = stripeClient();
-    const merchant = await stripe.accounts.retrieve();
-    if (mode === "live" && merchant.id !== "acct_1USpgw2ZnGkv2i6r") throw new Error("DMV Attack merchant mismatch");
+    if (mode === "live") await assertDmvMerchant();
     const db = stripeDatabase();
     const intake = await db.rpc("register_season_payment_attempt", { p_id: input.requestId, p_name: input.name, p_email: input.email, p_age_group: input.ageGroup, p_amount_cents: input.cents });
     if (intake.error || !intake.data) return response({ error: "Unable to accept more requests right now. Please try later or contact DMV Attack." }, 429);
