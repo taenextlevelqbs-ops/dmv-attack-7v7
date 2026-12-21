@@ -1057,6 +1057,18 @@ try {
   audit.on("console",message=>{if(message.type()==="error")consoleErrors.push(message.text())});
   // Network policy blocks third-party map traffic; map selection is tested below, not map-provider delivery.
   await audit.route(/^https:\/\/(maps\.google\.com|www\.google\.com)\//,route=>route.fulfill({contentType:"text/html",body:"<!doctype html><title>Map provider excluded from isolated browser tests</title>"}));
+  // The public apparel page uses its existing Shopify CDN; this offline suite cannot
+  // reach that provider. Mock only these three exact asset URLs, preserving the image
+  // decode, layout, alt text and link assertions without enabling external requests.
+  const apparelFixtureImages = new Set([
+    "https://cdn.shopify.com/s/files/1/0719/0626/3196/files/CEE57C02-D5EC-4EED-80AE-704C109C281B_2.jpg?v=1796440045",
+    "https://cdn.shopify.com/s/files/1/0719/0626/3196/files/Screenshot2026-11-07at1.19.38AM.png?v=1794032444",
+    "https://cdn.shopify.com/s/files/1/0719/0626/3196/files/Screenshot2026-11-07at12.04.42AM.png?v=1794027976"
+  ]);
+  await audit.route(url=>apparelFixtureImages.has(url.href),route=>route.fulfill({
+    status:200,contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlGkAAAAASUVORK5CYII=","base64")
+  }));
+  console.log("External Shopify asset delivery excluded from isolated test; three exact fixture images are decoded locally.");
   const internalLinks=new Set();
   const results=[];
   for(const width of [320,390,768,1440]){
