@@ -259,6 +259,7 @@ const fixture = createServer(async (req, res) => {
       return send(200, result.rows[0].id);
     }
     const table = url.pathname.replace("/rest/v1/", "");
+    if (table === "family_info_intakes" && req.method === "GET" && familyMode) return send(200, []);
     if (table === "family_jersey_choices" || table === "family_registration_confirmations") {
       const records = table === "family_jersey_choices" ? family.jerseys : family.confirmations;
       if (familyMode && req.method === "POST" && table === "family_registration_confirmations") {
@@ -560,6 +561,10 @@ try {
     familyMode = true;
     registrations.splice(0, registrations.length, ...family.registrations.map(row => ({
       ...row, age_group: "12U", status: "ACCEPTED", submitted_at: new Date().toISOString(),
+    })));
+    assignments.splice(0, assignments.length, ...family.registrations.map(row => ({
+      id: crypto.randomUUID(), team_id: team, tryout_submission_id: row.id,
+      roster_status: "ACCEPTED", accepted_at: new Date().toISOString(),
     })));
     await familyRegression({ browser, origin, identity, owner, admin, fixture: family });
     for (const [id, expected] of [[null, 307], [parent, 307], [admin, 200], [owner, 200]]) {
