@@ -17,6 +17,12 @@ export function stripeDatabase() {
 }
 
 import { syncCheckoutState } from "./stripe-sync.mjs";
+import { seasonPaymentMode } from "./season-payment.mjs";
+import { dispatchSeasonNotifications } from "./season-notifications.mjs";
 export async function syncCheckout(stripe: Stripe, sessionId: string) {
-  return syncCheckoutState(stripe, stripeDatabase(), sessionId, isLiveStripeKey(process.env.STRIPE_SECRET_KEY));
+  if (seasonPaymentMode(process.env) === "live" && (await stripe.accounts.retrieve()).id !== "acct_1USpgw2ZnGkv2i6r") throw new Error("DMV Attack merchant mismatch");
+  const db = stripeDatabase();
+  const result = await syncCheckoutState(stripe, db, sessionId, isLiveStripeKey(process.env.STRIPE_SECRET_KEY));
+  if (result?.paid) await dispatchSeasonNotifications(db, result.checkoutId, process.env);
+  return result;
 }

@@ -5,6 +5,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { formatMoney } from "@/lib/finance/money.mjs";
 import StripePayments from "./stripe-payments";
 import StripeStatus from "./stripe-status";
+import SeasonReview from "./season-review";
 import { milestoneProgress } from "@/lib/finance/season-payment.mjs";
 type Account = {
   id: string;
@@ -234,6 +235,7 @@ export default function FeeLedger() {
           View $20 tryout payments →
         </Link>
         <StripeStatus />
+        <SeasonReview />
         {loading && (
           <p role="status" className="py-8">
             Loading fee records…
