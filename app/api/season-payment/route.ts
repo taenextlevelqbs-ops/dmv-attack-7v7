@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     const stripe = stripeClient();
     const origin = new URL(request.url).origin;
     const session = await stripe.checkout.sessions.create({
-      mode: "payment", payment_method_types: ["card"], customer_email: input.email,
+      mode: "payment", allowed_payment_method_types: ["card"], customer_email: input.email,
       client_reference_id: input.requestId,
       metadata: { fee_checkout_id: input.requestId, fee_account_id: account.id },
       payment_intent_data: { metadata: { fee_checkout_id: input.requestId } },
