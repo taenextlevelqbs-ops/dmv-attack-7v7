@@ -103,8 +103,11 @@ export async function familyRegression({browser, origin, identity, owner, admin,
         const mobile = await staff.newPage();
         await mobile.goto(origin + '/admin/athletes?view=jerseys');
         await mobile.getByRole('heading', { name: 'Jersey submissions' }).waitFor();
-        await mobile.getByText('1 matching registrations', { exact: true }).waitFor();
-        await mobile.getByText('Adult M', { exact: true }).waitFor();
+        await mobile.getByText('1 accepted athletes · updates every minute', { exact: true }).waitFor();
+        const submitted = mobile.locator('article').filter({has:mobile.getByText(fixture.siblings[0],{exact:true})});
+        await submitted.getByText('Adult M', { exact: true }).waitFor();
+        await submitted.getByText('#7 → #12 → #23', { exact: true }).waitFor();
+        assert.equal(await mobile.locator('article').filter({has:mobile.getByText(fixture.siblings[1],{exact:true})}).count(),0);
         assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       } finally {await staff.close();}
     }
