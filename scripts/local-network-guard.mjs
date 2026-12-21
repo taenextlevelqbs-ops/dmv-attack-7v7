@@ -1,3 +1,6 @@
+import http from "node:http";
+import https from "node:https";
+import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
 
 const connect = net.Socket.prototype.connect;
@@ -21,3 +24,16 @@ globalThis.fetch = (input, init) => {
   }
   return fetch(input, { ...init, redirect: "error" });
 };
+
+if(process.env.DMV_SEASON_OFFLINE==="1"){
+  const original=https.request;
+  https.request=function(options,...rest){
+    const host=typeof options==="object"?(options.hostname||options.host):null;
+    if(host==="api.stripe.com"){
+      const {agent: _agent, protocol: _protocol, ...safe}=options;
+      return http.request({...safe,hostname:"127.0.0.1",host:"127.0.0.1",port:4481,protocol:"http:",agent:false},...rest);
+    }
+    return original.call(this,options,...rest);
+  };
+  syncBuiltinESMExports();
+}

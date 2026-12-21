@@ -2,6 +2,7 @@ import { allRows } from "@/lib/admin/pagination";
 import { NextResponse } from "next/server";
 import { ownerApi, sameOrigin, privateHeaders } from "@/lib/admin/api";
 import { moneyToCents, summarizeAccount } from "@/lib/finance/money.mjs";
+import { milestoneProgress, seasonPaymentMode } from "@/lib/finance/season-payment.mjs";
 const validDate = (v: unknown): v is string =>
   typeof v === "string" &&
   /^\d{4}-\d{2}-\d{2}$/.test(v) &&
@@ -98,9 +99,11 @@ export async function GET() {
     // This amount exists only in the authenticated server response, never public page props.
     const configured = settings.data?.default_fee_cents ?? null;
     return response({
-      accounts: (accounts.data || []).map((a) =>
-        summarizeAccount(a, transactions.data || [], today),
-      ),
+      accounts: (accounts.data || []).map((a) => {
+        const summary = summarizeAccount(a, transactions.data || [], today);
+        const next = milestoneProgress(summary,today);
+        return seasonPaymentMode(process.env) !== "disabled" && next?.overdue ? {...summary,status:"OVERDUE"} : summary;
+      }),
       transactions: transactions.data || [],
       adjustments: adjustments.data || [],
       registrations: registrations.data || [],

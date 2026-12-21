@@ -5,6 +5,8 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { formatMoney } from "@/lib/finance/money.mjs";
 import StripePayments from "./stripe-payments";
 import StripeStatus from "./stripe-status";
+import SeasonReview from "./season-review";
+import { milestoneProgress } from "@/lib/finance/season-payment.mjs";
 type Account = {
   id: string;
   registration_id: string;
@@ -92,6 +94,8 @@ export default function FeeLedger() {
   );
   useEffect(() => {
     void load();
+    const refresh = window.setInterval(() => void load(), 30000);
+    return () => window.clearInterval(refresh);
   }, [load]);
   async function save(payload: Record<string, unknown>) {
     setSaving(true);
@@ -233,6 +237,7 @@ export default function FeeLedger() {
           View $20 tryout payments →
         </Link>
         <StripeStatus />
+        <SeasonReview />
         {loading && (
           <p role="status" className="py-8">
             Loading fee records…
@@ -522,6 +527,7 @@ export default function FeeLedger() {
             <div className="space-y-3">
               {rows.map((a) => {
                 const r = registrations.get(a.registration_id);
+                const nextPayment = milestoneProgress(a, new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()));
                 return (
                   <article
                     key={a.id}
@@ -561,6 +567,7 @@ export default function FeeLedger() {
                         </div>
                       ))}
                     </div>
+                    {nextPayment && <p className={"mt-3 text-sm font-bold " + (nextPayment.overdue ? "text-amber-300" : "text-lime-300")}>{nextPayment.overdue ? "Overdue" : "Next milestone"}: {formatMoney(nextPayment.dueCents)} by {nextPayment.date}</p>}
                     {a.discount_cents > 0 && (
                       <p className="mt-3 text-xs text-white/60">
                         Discount / scholarship: {formatMoney(a.discount_cents)}{" "}

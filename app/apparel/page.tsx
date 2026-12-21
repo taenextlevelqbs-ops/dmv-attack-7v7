@@ -67,7 +67,7 @@ export default function ApparelPage() {
                   <span className="shrink-0 text-xs font-bold text-lime-400 sm:text-sm">{item.price}</span>
                 </div>
                 <p className="mt-2 text-[10px] leading-4 text-white/45 sm:text-xs">{item.note}</p>
-                <span className="mt-4 inline-flex text-[10px] font-black uppercase tracking-wider text-lime-400 sm:text-xs">View in store ↗</span>
+                <span className="mt-4 inline-flex text-[10px] font-black uppercase tracking-wider text-lime-400 sm:text-xs">View in store</span>
               </div>
             </a>
           ))}

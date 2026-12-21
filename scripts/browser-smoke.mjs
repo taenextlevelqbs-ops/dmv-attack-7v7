@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { createHmac } from "node:crypto";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -15,6 +16,8 @@ const owner = "11111111-1111-4111-8111-111111111111",
   parent = "11111111-1111-4111-8111-111111111113",
   registration = "22222222-2222-4222-8222-222222222222",
   team = "33333333-3333-4333-8333-333333333333";
+const seasonOnly = process.env.DMV_SEASON_ONLY === "1";
+const seasonSessions=new Map(), seasonEmails=[];
 const family = createFamilyFixture();
 let familyMode = false;
 const roles = { [owner]: "OWNER", [admin]: "ADMIN", [parent]: "PARENT" };
@@ -68,6 +71,13 @@ await db.exec(
   fs.readFileSync("supabase/migrations/20261014_tryout_payments.sql", "utf8"),
 );
 await db.exec(fs.readFileSync("supabase/migrations/20261021_stripe_checkout.sql", "utf8"));
+if(seasonOnly){
+  await db.exec("alter table tryout_submissions add column athlete_first_name text,add column athlete_last_name text,add column parent_email text;alter table teams add column name text");
+  await db.query("update tryout_submissions set athlete_first_name='Sam',athlete_last_name='Example',parent_email='fixture@example.invalid' where id=$1",[registration]);
+  await db.query("update teams set name='Fixture 12U' where id=$1",[team]);
+  await db.exec(fs.readFileSync("supabase/migrations/20261221140000_season_payment_preview.sql","utf8"));
+  await db.query("insert into team_fee_accounts(registration_id,team_id,season,fee_cents,created_by) values($1,$2,'2027',75000,$3)",[registration,team,owner]);
+}
 let uploads = 0,
   removed = 0,
   idCount = 0;
@@ -107,6 +117,28 @@ const fixture = createServer(async (req, res) => {
       access_token: token(parent), refresh_token: "fixture-refresh",
       expires_in: 3600, token_type: "bearer", user: fixtureUser(parent),
     });
+    if(seasonOnly && url.pathname==="/fixture/email"){
+      assert.equal(req.method,"POST");assert.deepEqual(body.to,["coach@example.invalid"]);assert.match(body.subject,/^\[TEST\]/);
+      const key=req.headers["idempotency-key"];assert.ok(key);
+      if(!seasonEmails.some(m=>m.key===key))seasonEmails.push({key,body});
+      return send(200,{id:"fixture-email-"+key});
+    }
+    if(seasonOnly && url.pathname.startsWith("/v1/")){
+      if(url.pathname==="/v1/account")return send(200,{id:"acct_fixture",object:"account"});
+      if(url.pathname==="/v1/checkout/sessions" && req.method==="POST"){
+        const form=new URLSearchParams(raw), ref=form.get("client_reference_id");
+        assert.ok(ref);const id="cs_test_"+ref;
+        const record={id,object:"checkout.session",url:"https://checkout.stripe.com/c/pay/"+id,
+          amount_total:Number(form.get("line_items[0][price_data][unit_amount]")),currency:"usd",mode:"payment",
+          client_reference_id:ref,metadata:{fee_checkout_id:form.get("metadata[fee_checkout_id]"),fee_account_id:form.get("metadata[fee_account_id]")},
+          status:"open",payment_status:"unpaid",livemode:false,payment_intent:"pi_"+ref};
+        assert.equal(record.metadata.fee_checkout_id,ref);seasonSessions.set(id,record);return send(200,record);
+      }
+      if(url.pathname.startsWith("/v1/checkout/sessions/"))return send(200,seasonSessions.get(url.pathname.split("/").at(-1)));
+      if(url.pathname.startsWith("/v1/payment_intents/"))return send(200,{id:url.pathname.split("/").at(-1),object:"payment_intent",status:"succeeded",latest_charge:{disputed:false}});
+      if(["/v1/checkout/sessions","/v1/payment_intents","/v1/refunds"].includes(url.pathname))return send(200,{object:"list",data:[],has_more:false,url:url.pathname});
+      throw new Error("Unexpected synthetic Stripe route "+url.pathname);
+    }
     if (familyMode) {
       if (url.pathname === "/fixture/email" && req.method === "POST") {
         const token = new URL(body.text.match(/https:\/\/[^\s]+/)[0]).searchParams.get("token");
@@ -186,7 +218,15 @@ const fixture = createServer(async (req, res) => {
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const name = url.pathname.split("/").at(-1);
       let result;
-      if (name === "record_team_fee_transaction")
+      if(seasonOnly && name==="register_season_payment_attempt"){
+        return send(200,(await db.query("select register_season_payment_attempt($1,$2,$3,$4,$5) as state",[body.p_id,body.p_name,body.p_email,body.p_age_group,body.p_amount_cents])).rows[0].state);
+      }else if(seasonOnly && name==="reserve_team_fee_checkout"){
+        await db.query("select reserve_team_fee_checkout($1,$2,$3,$4)",[body.p_id,body.p_account_id,body.p_amount_cents,body.p_created_by]);return send(200,null);
+      }else if(seasonOnly && name==="sync_team_fee_checkout"){
+        await db.query("select sync_team_fee_checkout($1,$2,$3,$4,$5,$6)",[body.p_id,body.p_session_id,body.p_intent_id,body.p_paid,body.p_refunded_cents,body.p_status]);return send(200,null);
+      }else if(seasonOnly && name==="claim_season_payment_notification"){
+        return send(200,(await db.query("select claim_season_payment_notification($1) as ok",[body.p_id])).rows[0].ok);
+      }else if (name === "record_team_fee_transaction")
         result = await db.query(
           "select record_team_fee_transaction($1,$2,$3,$4,$5,$6,$7,$8,$9) as id",
           [
@@ -219,6 +259,7 @@ const fixture = createServer(async (req, res) => {
       return send(200, result.rows[0].id);
     }
     const table = url.pathname.replace("/rest/v1/", "");
+    if (table === "family_info_intakes" && req.method === "GET" && familyMode) return send(200, []);
     if (table === "family_jersey_choices" || table === "family_registration_confirmations") {
       const records = table === "family_jersey_choices" ? family.jerseys : family.confirmations;
       if (familyMode && req.method === "POST" && table === "family_registration_confirmations") {
@@ -321,7 +362,8 @@ const fixture = createServer(async (req, res) => {
         return send(200, single ? rows[0] || null : null);
       }
     }
-        const allowed = [
+    const allowed = [
+      ...(seasonOnly?["season_payment_attempts","season_payment_notifications"]:[]),
       "team_fee_accounts",
       "team_fee_transactions",
       "team_fee_settings",
@@ -336,6 +378,12 @@ const fixture = createServer(async (req, res) => {
         if (value.startsWith("eq."))
           rows = rows.filter((row) => String(row[key]) === value.slice(3));
       return send(200, single ? rows[0] || null : rows);
+    }
+    if(seasonOnly && req.method==="PATCH"){
+      const columns={team_fee_checkouts:["session_id","checkout_url"],season_payment_attempts:["state","account_id"],season_payment_notifications:["state","provider_id","lease_until"]}[table];
+      assert.ok(columns);const keys=Object.keys(body);assert.ok(keys.every(key=>columns.includes(key)));
+      const id=url.searchParams.get("id");assert.ok(id?.startsWith("eq."));
+      await db.query("update "+table+" set "+keys.map((key,i)=>key+"=$"+(i+1)).join(",")+" where id=$"+(keys.length+1),[...Object.values(body),id.slice(3)]);return send(200,null);
     }
     const fields = {
       team_fee_accounts: [
@@ -396,6 +444,12 @@ const env = {
   STRIPE_WEBHOOK_SECRET: "",
   DMV_ATTACK_DECISION_EMAILS_ENABLED: "false",
 };
+if(seasonOnly)Object.assign(env,{
+  DMV_SEASON_OFFLINE:"1", VERCEL_ENV:"preview", DMV_SEASON_PAYMENT_PREVIEW:"true",
+  DMV_SEASON_TEST_DATABASE_URL:provider, STRIPE_SECRET_KEY:"sk_"+"test_fixture_only", STRIPE_WEBHOOK_SECRET:"whsec_fixture",
+  DMV_SEASON_PAYMENT_NOTIFICATIONS_ENABLED:"true", DMV_SEASON_PAYMENT_TEST_EMAIL:"coach@example.invalid",
+  DMV_ATTACK_EMAIL_FROM:"fixture@example.invalid"
+});
 let server, browser;
 let logs = "";
 let ready = false;
@@ -508,6 +562,10 @@ try {
     registrations.splice(0, registrations.length, ...family.registrations.map(row => ({
       ...row, age_group: "12U", status: "ACCEPTED", submitted_at: new Date().toISOString(),
     })));
+    assignments.splice(0, assignments.length, ...family.registrations.map(row => ({
+      id: crypto.randomUUID(), team_id: team, tryout_submission_id: row.id,
+      roster_status: "ACCEPTED", accepted_at: new Date().toISOString(),
+    })));
     await familyRegression({ browser, origin, identity, owner, admin, fixture: family });
     for (const [id, expected] of [[null, 307], [parent, 307], [admin, 200], [owner, 200]]) {
       const context = await localContext();
@@ -520,7 +578,101 @@ try {
     }
     console.log("FAMILY AND OPERATIONS PASS: setup, retry, password, sibling isolation, jersey persistence and staff access.");
   };
-  if (process.env.DMV_FAMILY_ONLY === "1") {
+  if(seasonOnly){
+    const guestContext=await localContext({viewport:{width:390,height:844}});
+    const guest=await guestContext.newPage();
+    // A fake Checkout page cannot navigate to Stripe; all browser traffic is loopback or intercepted.
+    await guest.route("https://checkout.stripe.com/**", route=>route.fulfill({status:200,contentType:"text/html",body:"<h1>Synthetic checkout only</h1>"}));
+    const ownerContext=await localContext({viewport:{width:390,height:844}});
+    await identity(ownerContext,owner);const portal=await ownerContext.newPage();
+    for(const id of [null,admin,parent]){
+      const ctx=await localContext();if(id)await identity(ctx,id);
+      assert.equal((await ctx.request.get(origin+"/api/admin/finance")).status(),403);
+      assert.equal((await ctx.request.get(origin+"/api/admin/finance/season-review")).status(),403);
+      await ctx.close();
+    }
+    const ledger=async(paid)=>{
+      const response=await ownerContext.request.get(origin+"/api/admin/finance");
+      assert.equal(response.status(),200,await response.text());
+      const value=await response.json();
+      assert.equal(value.accounts[0].paid_cents,paid);assert.equal(value.accounts[0].balance_cents,75000-paid);
+      await portal.goto(origin+"/admin/payments");
+      const article=portal.locator("article").filter({hasText:"Sam Example"});
+      await article.waitFor();
+      const amount=(cents)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(cents/100);
+      assert.equal(await article.getByText("Paid",{exact:true}).locator("..").locator("strong").innerText(),amount(paid));
+      assert.equal(await article.getByText("Owes",{exact:true}).locator("..").locator("strong").innerText(),amount(75000-paid));
+      assert.ok(await portal.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+    };
+    const webhook=async(session)=>{
+      const event={id:"evt_"+crypto.randomUUID(),object:"event",type:"checkout.session.completed",livemode:false,data:{object:session}};
+      const raw=JSON.stringify(event), t=Math.floor(Date.now()/1000);
+      const signature=createHmac("sha256","whsec_fixture").update(t+"."+raw).digest("hex");
+      const response=await guestContext.request.post(origin+"/api/stripe/webhook",{headers:{"Content-Type":"application/json","stripe-signature":"t="+t+",v1="+signature},data:raw});
+      assert.equal(response.status(),200,await response.text());
+    };
+    let paid=0;
+    for(const [label,custom,cents] of [["$250 — installment",null,25000],["$375 — half of season fee",null,37500],["Custom amount","125",12500]]){
+      await guest.goto(origin+"/payments");
+      await guest.getByLabel("Athlete’s full name").fill("Sam Example");
+      await guest.getByLabel("Parent / guardian registration email").fill("fixture@example.invalid");
+      await guest.getByLabel("Age group").selectOption("12U/13U");
+      await guest.getByRole("radio",{name:label,exact:true}).check();
+      if(custom)await guest.getByLabel("Amount ($)",{exact:true}).fill(custom);
+      await guest.getByRole("button",{name:"Continue to secure payment"}).click();
+      await guest.getByRole("heading",{name:"Synthetic checkout only"}).waitFor();
+      const session=[...seasonSessions.values()].at(-1);assert.equal(session.amount_total,cents);
+      const before=seasonEmails.length;
+      await ledger(paid);
+      session.payment_status="paid";session.status="complete";
+      await webhook(session);await webhook(session);
+      paid+=cents;await ledger(paid);
+      assert.equal(seasonEmails.length,before+2);
+      const review=await ownerContext.request.get(origin+"/api/admin/finance/season-review");
+      const notices=(await review.json()).notifications;
+      assert.equal(notices.length,seasonEmails.length);assert.ok(notices.every(n=>n.state==="SENT"));
+      await portal.getByRole("heading",{name:"Recent automatic payment emails"}).waitFor();
+    }
+    // A second fixture athlete verifies the full payment through Checkout and the owner ledger.
+    const fullId=crypto.randomUUID(), fullEmail="full@example.invalid";
+    registrations.push({...registrations[0],id:fullId,tryout_id:"DMV-FIXTURE-FULL",athlete_first_name:"Full",athlete_last_name:"Example",parent_email:fullEmail});
+    await db.query("insert into tryout_submissions(id,athlete_first_name,athlete_last_name,parent_email) values($1,'Full','Example',$2)",[fullId,fullEmail]);
+    await db.query("insert into team_fee_accounts(registration_id,team_id,season,fee_cents,created_by) values($1,$2,'2027',75000,$3)",[fullId,team,owner]);
+    await guest.goto(origin+"/payments");
+    await guest.getByLabel("Athlete’s full name").fill("Full Example");
+    await guest.getByLabel("Parent / guardian registration email").fill(fullEmail);
+    await guest.getByLabel("Age group").selectOption("12U/13U");
+    await guest.getByRole("radio",{name:"$750 — full season fee",exact:true}).check();
+    assert.ok(await guest.getByText("$750.00",{exact:true}).isVisible());
+    await guest.getByRole("button",{name:"Continue to secure payment"}).click();
+    await guest.getByRole("heading",{name:"Synthetic checkout only"}).waitFor();
+    const fullSession=[...seasonSessions.values()].at(-1);assert.equal(fullSession.amount_total,75000);
+    const countBefore=seasonEmails.length;fullSession.payment_status="paid";fullSession.status="complete";
+    await webhook(fullSession);await webhook(fullSession);
+    assert.equal(seasonEmails.length,countBefore+2);
+    const fullFinance=await (await ownerContext.request.get(origin+"/api/admin/finance")).json();
+    const fullAccount=fullFinance.accounts.find(a=>a.registration_id===fullId);
+    assert.equal(fullAccount.paid_cents,75000);assert.equal(fullAccount.balance_cents,0);
+    await portal.goto(origin+"/admin/payments");
+    const fullArticle=portal.locator("article").filter({hasText:"Full Example"});
+    await fullArticle.waitFor();
+    assert.equal(await fullArticle.getByText("Paid",{exact:true}).locator("..").locator("strong").innerText(),"$750.00");
+    assert.equal(await fullArticle.getByText("Owes",{exact:true}).locator("..").locator("strong").innerText(),"$0.00");
+    // A mismatched registration goes to coach review and never creates a payment or email.
+    const beforeReview=seasonSessions.size, beforeNotices=seasonEmails.length;
+    await guest.goto(origin+"/payments");
+    await guest.getByLabel("Athlete’s full name").fill("Unknown Example");
+    await guest.getByLabel("Parent / guardian registration email").fill("unknown@example.invalid");
+    await guest.getByLabel("Age group").selectOption("15U");
+    await guest.getByRole("button",{name:"Continue to secure payment"}).click();
+    await guest.getByRole("heading",{name:"Details received for coach review"}).waitFor();
+    assert.equal(seasonSessions.size,beforeReview);assert.equal(seasonEmails.length,beforeNotices);
+    await portal.goto(origin+"/admin/payments");
+    await portal.getByText("Unknown Example · 15U",{exact:false}).waitFor();
+    assert.deepEqual(databaseErrors,[]);
+    console.log("SEASON PORTAL PASS: public selectors, synthetic checkout, signed webhook, actual SQL, owner-only ledger, balance rendering, duplicate suppression and fake notifications. No real provider calls.");
+    await guestContext.close();await ownerContext.close();
+  } else if (process.env.DMV_FAMILY_ONLY === "1") {
     await runFamilySuite();
     assert.deepEqual(databaseErrors, []);
   } else {
@@ -910,6 +1062,18 @@ try {
   audit.on("console",message=>{if(message.type()==="error")consoleErrors.push(message.text())});
   // Network policy blocks third-party map traffic; map selection is tested below, not map-provider delivery.
   await audit.route(/^https:\/\/(maps\.google\.com|www\.google\.com)\//,route=>route.fulfill({contentType:"text/html",body:"<!doctype html><title>Map provider excluded from isolated browser tests</title>"}));
+  // The public apparel page uses its existing Shopify CDN; this offline suite cannot
+  // reach that provider. Mock only these three exact asset URLs, preserving the image
+  // decode, layout, alt text and link assertions without enabling external requests.
+  const apparelFixtureImages = new Set([
+    "https://cdn.shopify.com/s/files/1/0719/0626/3196/files/CEE57C02-D5EC-4EED-80AE-704C109C281B_2.jpg?v=1796440045",
+    "https://cdn.shopify.com/s/files/1/0719/0626/3196/files/Screenshot2026-11-07at1.19.38AM.png?v=1794032444",
+    "https://cdn.shopify.com/s/files/1/0719/0626/3196/files/Screenshot2026-11-07at12.04.42AM.png?v=1794027976"
+  ]);
+  await audit.route(url=>apparelFixtureImages.has(url.href),route=>route.fulfill({
+    status:200,contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlGkAAAAASUVORK5CYII=","base64")
+  }));
+  console.log("External Shopify asset delivery excluded from isolated test; three exact fixture images are decoded locally.");
   const internalLinks=new Set();
   const results=[];
   for(const width of [320,390,768,1440]){

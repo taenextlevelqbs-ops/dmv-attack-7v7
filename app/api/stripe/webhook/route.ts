@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   try {
     if (["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed", "checkout.session.expired"].includes(event.type)) {
       await syncCheckout(stripe, (event.data.object as Stripe.Checkout.Session).id);
-    } else if (["charge.refunded", "refund.updated", "refund.created", "refund.failed", "charge.dispute.created", "charge.dispute.closed"].includes(event.type)) {
+    } else if (["charge.refunded", "charge.refund.updated", "refund.updated", "refund.created", "refund.failed", "charge.dispute.created", "charge.dispute.closed"].includes(event.type)) {
       const object = event.data.object as Stripe.Charge | Stripe.Refund | Stripe.Dispute;
       const intent = typeof object.payment_intent === "string" ? object.payment_intent : object.payment_intent?.id;
       if (intent) {
