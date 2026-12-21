@@ -7,14 +7,11 @@ type Data = {enabled:boolean;reviews:Review[];notifications:Notice[]};
 export default function SeasonReview() {
   const [data,setData] = useState<Data|null>(null);
   const [error,setError] = useState("");
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch("/api/admin/finance/season-review", {cache:"no-store"});
-      if(!response.ok) throw new Error("Payment review unavailable.");
-      setData(await response.json());setError("");
-    } catch {setError("Payment review unavailable.");}
-  },[]);
-  useEffect(()=>{void load()},[load]);
+  const load = useCallback(() => fetch("/api/admin/finance/season-review", {cache:"no-store"})
+    .then(response=>{ if(!response.ok) throw new Error("Payment review unavailable."); return response.json(); })
+    .then((body: Data)=>{ setData(body); setError(""); })
+    .catch(()=>setError("Payment review unavailable.")), []);
+  useEffect(()=>{void load(); const id=window.setInterval(()=>void load(),30000); return ()=>window.clearInterval(id);},[load]);
   async function resolve(id:string) {
     if (!window.confirm("Mark this request reviewed? This does not credit a payment or send a message.")) return;
     const response=await fetch("/api/admin/finance/season-review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});

@@ -94,6 +94,8 @@ export default function FeeLedger() {
   );
   useEffect(() => {
     void load();
+    const refresh = window.setInterval(() => void load(), 30000);
+    return () => window.clearInterval(refresh);
   }, [load]);
   async function save(payload: Record<string, unknown>) {
     setSaving(true);
