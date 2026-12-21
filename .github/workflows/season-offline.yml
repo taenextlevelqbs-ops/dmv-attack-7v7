@@ -1,0 +1,33 @@
+name: DMV isolated season portal
+on:
+  push:
+    branches: [season-payment-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-portal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --no-fund --no-audit
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Offline season portal with loopback-only provider and no secrets
+        run: sudo unshare --net --fork bash -c 'ip link set lo up && exec runuser -u "$1" -- env PATH="$2" HOME="$3" DMV_SEASON_ONLY=1 npm run test:browser' -- "$USER" "$PATH" "$HOME"
+  dependency-patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Generate candidate lockfile-only patch
+        run: |
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
+          git diff -- package-lock.json package.json
+          npm audit --audit-level=moderate
