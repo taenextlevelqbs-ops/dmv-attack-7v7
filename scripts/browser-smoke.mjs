@@ -619,6 +619,10 @@ try {
       const response=await guestContext.request.post(origin+"/api/stripe/webhook",{headers:{"Content-Type":"application/json","stripe-signature":"t="+t+",v1="+signature},data:raw});
       assert.equal(response.status(),200,await response.text());
     };
+    await guest.goto(origin+"/payments?utm_source=chatgpt.com");
+    assert.equal(new URL(guest.url()).pathname,"/payments");
+    assert.equal(new URL(guest.url()).search,"");
+    await guest.getByRole("heading",{name:"Season payments"}).waitFor();
     let paid=0;
     for(const [label,custom,cents] of [["$250 — installment",null,25000],["$375 — half of season fee",null,37500],["Custom amount","125",12500]]){
       await guest.goto(origin+"/payments");
