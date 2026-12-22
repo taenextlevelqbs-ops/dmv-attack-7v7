@@ -685,7 +685,7 @@ try {
     assert.equal(seasonEmails.length,beforeNotices+2);
     assert.equal((await db.query("select count(*)::int n from team_fee_transactions where account_id=$1",[reviewAccount])).rows[0].n,0);
     await portal.goto(origin+"/admin/payments");
-    await portal.getByText("unknown example · 15U",{exact:false}).waitFor();
+    await portal.getByLabel("Assign account for unknown example",{exact:true}).waitFor();
     await portal.getByLabel("Assign account for unknown example").selectOption(reviewAccount);
     portal.once("dialog",dialog=>dialog.accept());
     await portal.getByRole("button",{name:"Assign payment"}).click();
