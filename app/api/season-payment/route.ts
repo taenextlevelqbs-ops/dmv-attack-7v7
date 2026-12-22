@@ -16,12 +16,16 @@ export async function POST(request: Request) {
     if (raw.length > 4096) return response({ error: "Request too large." }, 413);
     input = parsePayment(JSON.parse(raw));
   } catch { return response({ error: "Check the athlete name, email and payment amount." }, 400); }
+  let stage = "merchant";
   try {
     const stripe = stripeClient();
     if (mode === "live") await assertDmvMerchant();
+    stage = "database";
     const db = stripeDatabase();
+    stage = "intake";
     const intake = await db.rpc("register_season_payment_attempt", { p_id: input.requestId, p_name: input.name, p_email: input.email, p_age_group: input.ageGroup, p_amount_cents: input.cents });
     if (intake.error || !intake.data) return response({ error: "Unable to accept more requests right now. Please try later or contact DMV Attack." }, 429);
+    stage = "lookup";
     const [registrations, accounts] = await Promise.all([
       allRows((start, end) => db.from("tryout_submissions").select("id,athlete_first_name,athlete_last_name,parent_email").order("id").range(start,end)),
       allRows((start, end) => db.from("team_fee_accounts").select("id,registration_id,season,created_by").eq("season", SEASON).order("id").range(start,end)),
@@ -42,6 +46,7 @@ export async function POST(request: Request) {
       }
     }
     if (!unmatched && !account) throw new Error("Payment account changed");
+    stage = "reserve";
     const { error: reserved } = unmatched
       ? await db.rpc("reserve_unmatched_season_checkout", { p_id: input.requestId })
       : await db.rpc("reserve_team_fee_checkout", {
@@ -52,6 +57,7 @@ export async function POST(request: Request) {
       throw new Error("Checkout reservation unavailable");
     }
     const origin = mode === "live" ? "https://www.dmvattack.com" : new URL(request.url).origin;
+    stage = "stripe-checkout";
     const session = await stripe.checkout.sessions.create({
       mode: "payment", customer_email: input.email, integration_identifier: "dmv-season-hkqvmtpa",
       client_reference_id: input.requestId,
@@ -61,12 +67,16 @@ export async function POST(request: Request) {
       success_url: origin + "/payments/return", cancel_url: origin + "/payments/return?canceled=1",
     }, { idempotencyKey: "season-payment-" + input.requestId });
     if (!session.url) throw new Error("Checkout URL unavailable");
+    stage = "save";
     const { error: saveError } = await db.from("team_fee_checkouts").update({ session_id: session.id, checkout_url: session.url }).eq("id", input.requestId);
     if (saveError) throw new Error("Checkout could not be saved");
     const ready = await db.from("season_payment_attempts").update({ state: "CHECKOUT", account_id: unmatched ? null : account!.id }).eq("id", input.requestId);
     if (ready.error) throw new Error("Checkout attempt could not be saved");
     return response({ url: session.url });
-  } catch {
-    return response({ error: "Unable to open checkout. Retry the same details. No payment is taken on this form." }, 503);
+  } catch (error) {
+    // Never log parent details, secrets, provider payloads or checkout URLs.
+    const reason = error as { name?: string; code?: string; statusCode?: number };
+    console.error("Season checkout failed", { stage, name: reason?.name, code: reason?.code, status: reason?.statusCode });
+    return response({ error: "Unable to open checkout. Retry the same details. No payment is taken on this form. Reference: " + stage }, 503);
   }
 }
