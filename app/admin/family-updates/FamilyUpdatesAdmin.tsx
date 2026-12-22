@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 type Recipient={email:string;athletes:string[]};
 type Group={age_group:string;recipients:Recipient[]};
 type Team={id:string;name:string;age_group:string;season:string};
@@ -14,6 +14,7 @@ export default function FamilyUpdatesAdmin({initialMissingJerseyOnly=false}:{ini
  const [subject,setSubject]=useState(initialMissingJerseyOnly?"Reminder: DMV Attack jersey choices and size":""),[message,setMessage]=useState(initialMissingJerseyOnly?"Hi DMV Attack families,\n\nIf you have not already done so, please sign in to the Family Portal and submit your athlete’s three ranked jersey number choices and jersey size: https://www.dmvattack.com/family-access\n\nIf you have already submitted everything, thank you—no further action is needed. If you have trouble signing in or saving the form, reply to this email with your athlete’s name and we’ll help.\n\nThank you,\nDMV Attack Coaching Staff":"");
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[result,setResult]=useState("");
  const [previewLoading,setPreviewLoading]=useState(false);
+ const previewSequence=useRef(0);
  const chosen=useMemo(()=>groups.find(g=>g.age_group===group),[groups,group]);
  async function loadGroups(){
   const res=await fetch("/api/admin/family-updates",{cache:"no-store"});
@@ -21,15 +22,15 @@ export default function FamilyUpdatesAdmin({initialMissingJerseyOnly=false}:{ini
   setGroups(json.groups??[]);setTeams(json.teams??[]);setHistory(json.history??[]);
  }
  async function loadPreview(ageGroup:string,teamId:string,missingOnly=missingJerseyOnly){
-  setPreviewLoading(true);setDigest("");setRecipients([]);
+  const sequence=++previewSequence.current;
+  setPreviewLoading(true);setDigest("");setRecipients([]);setResult("");
   try{
    const url="/api/admin/family-updates?age_group="+encodeURIComponent(ageGroup)+(teamId?"&team_id="+encodeURIComponent(teamId):"")+(missingOnly?"&submission_filter=missing_jersey":"");
    const res=await fetch(url,{cache:"no-store"});const json=await res.json();
    if(!res.ok)throw new Error(json.error||"Unable to preview recipients");
-   setRecipients(json.recipients??[]);setDigest(json.digest??"");
-   setError("");
-  }catch(e){setError(e instanceof Error?e.message:"Unable to preview recipients");}
-  finally{setPreviewLoading(false);}
+   if(sequence===previewSequence.current){setRecipients(json.recipients??[]);setDigest(json.digest??"");setError("");}
+  }catch(e){if(sequence===previewSequence.current)setError(e instanceof Error?e.message:"Unable to preview recipients");}
+  finally{if(sequence===previewSequence.current)setPreviewLoading(false);}
  }
  useEffect(()=>{
   let mounted=true;
@@ -71,11 +72,11 @@ export default function FamilyUpdatesAdmin({initialMissingJerseyOnly=false}:{ini
    </button>})}</div>}
   <section className="mt-8 rounded-3xl border border-white/15 p-5 md:p-8">
    <div className="grid gap-4 sm:grid-cols-2">
-    <div><label htmlFor="division" className="text-xs font-bold uppercase">Age Group</label><select id="division" value={group} onChange={e=>{const v=e.target.value;setGroup(v);setTeam("");void loadPreview(v,"");}} className="mt-2 w-full rounded-xl border border-white/20 bg-black px-4 py-3">{categories.map(x=><option key={x} value={x}>{x==="ALL"?"All teams":x}</option>)}</select></div>
-    <div><label htmlFor="team" className="text-xs font-bold uppercase">Team (Optional)</label><select id="team" disabled={group==="ALL"} value={team} onChange={e=>{setTeam(e.target.value);void loadPreview(group,e.target.value);}} className="mt-2 w-full rounded-xl border border-white/20 bg-black px-4 py-3"><option value="">{group==="ALL"?"All accepted teams":`All accepted ${group} families`}</option>{teams.filter(x=>x.age_group===group).map(x=><option key={x.id} value={x.id}>{x.name} · {x.season}</option>)}</select></div>
+    <div><label htmlFor="division" className="text-xs font-bold uppercase">Age Group</label><select id="division" disabled={loading} value={group} onChange={e=>{const v=e.target.value;setGroup(v);setTeam("");void loadPreview(v,"");}} className="mt-2 w-full rounded-xl border border-white/20 bg-black px-4 py-3">{categories.map(x=><option key={x} value={x}>{x==="ALL"?"All teams":x}</option>)}</select></div>
+    <div><label htmlFor="team" className="text-xs font-bold uppercase">Team (Optional)</label><select id="team" disabled={loading||group==="ALL"} value={team} onChange={e=>{setTeam(e.target.value);void loadPreview(group,e.target.value);}} className="mt-2 w-full rounded-xl border border-white/20 bg-black px-4 py-3"><option value="">{group==="ALL"?"All accepted teams":`All accepted ${group} families`}</option>{teams.filter(x=>x.age_group===group).map(x=><option key={x.id} value={x.id}>{x.name} · {x.season}</option>)}</select></div>
    </div>
    <div className="mt-5 flex flex-wrap gap-2" aria-label="Filter families by jersey submission">
-    <button type="button" onClick={()=>{setMissingJerseyOnly(false);void loadPreview(group,team,false);}} aria-pressed={!missingJerseyOnly} className={`rounded-full border px-4 py-2 text-xs font-bold ${!missingJerseyOnly?"border-lime-400 bg-lime-400 text-black":"border-white/20 text-white"}`}>All accepted families</button>
+    <button type="button" disabled={loading} onClick={()=>{setMissingJerseyOnly(false);void loadPreview(group,team,false);}} aria-pressed={!missingJerseyOnly} className={`rounded-full border px-4 py-2 text-xs font-bold ${!missingJerseyOnly?"border-lime-400 bg-lime-400 text-black":"border-white/20 text-white"}`}>All accepted families</button>
     <button type="button" onClick={()=>{setMissingJerseyOnly(true);void loadPreview(group,team,true);}} aria-pressed={missingJerseyOnly} className={`rounded-full border px-4 py-2 text-xs font-bold ${missingJerseyOnly?"border-lime-400 bg-lime-400 text-black":"border-white/20 text-white"}`}>Missing jersey choices or size</button>
    </div>
    <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -91,7 +92,7 @@ export default function FamilyUpdatesAdmin({initialMissingJerseyOnly=false}:{ini
   {group==="ALL"?<section className="mt-8 rounded-3xl border border-lime-400/25 p-5 md:p-8">
   <h2 className="text-xl font-black uppercase">Season announcement list</h2>
   <p className="mt-2 text-sm text-white/60">All teams combined, with duplicate email addresses removed. Use for essential season announcements only. Copying this list never sends an email.</p>
-  <button type="button" disabled={previewLoading||!recipients.length} onClick={async()=>{try{await navigator.clipboard.writeText(recipients.map(r=>r.email).join(", "));setResult(`Copied ${recipients.length} unique parent addresses.`);setError("");}catch{setError("Unable to copy. Select the addresses from the list above.");}}} className="mt-5 rounded-full bg-lime-400 px-6 py-3 text-sm font-black text-black disabled:opacity-40">Copy {recipients.length} parent addresses</button>
+  <button type="button" disabled={loading||previewLoading||!digest||!recipients.length} onClick={async()=>{try{await navigator.clipboard.writeText(recipients.map(r=>r.email).join(", "));setResult(`Copied ${recipients.length} unique parent addresses.`);setError("");}catch{setError("Unable to copy. Select the addresses from the list above.");}}} className="mt-5 rounded-full bg-lime-400 px-6 py-3 text-sm font-black text-black disabled:opacity-40">Copy {recipients.length} parent addresses</button>
   {error&&<p role="alert" className="mt-4 text-sm text-red-300">{error}</p>}{result&&<p role="status" className="mt-4 text-sm text-lime-300">{result}</p>}
  </section>:<section className="mt-8 rounded-3xl border border-lime-400/25 p-5 md:p-8">
    <h2 className="text-xl font-black uppercase">Send An Update</h2>
