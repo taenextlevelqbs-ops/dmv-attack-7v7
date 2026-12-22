@@ -1,7 +1,7 @@
 name: DMV isolated season portal
 on:
   push:
-    branches: [season-payment-preview]
+    branches: ['season-payment-*']
   workflow_dispatch:
 permissions:
   contents: read
