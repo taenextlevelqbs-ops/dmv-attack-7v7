@@ -45,12 +45,25 @@ async function audience(admin:ReturnType<typeof adminClient>,division:string,tea
   });
  }
  const emails=new Map<string,{email:string;athletes:string[]}>();
+ const additional=new Map<string,string[]>();
+ if(selected.length){
+  const {data:contacts,error:contactError}=await admin.from("roster_parent_contacts")
+   .select("registration_id,email").in("registration_id",selected.map(a=>a.id));
+  if(contactError)throw contactError;
+  for(const contact of contacts??[]){
+   const list=additional.get(contact.registration_id)??[];
+   list.push(contact.email);
+   additional.set(contact.registration_id,list);
+  }
+ }
  for(const a of selected) {
-  const email=String(a.parent_email??"").trim().toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))continue;
-  const item=emails.get(email)??{email,athletes:[]};
-  item.athletes.push([a.athlete_first_name,a.athlete_last_name].filter(Boolean).join(" "));
-  emails.set(email,item);
+  const addresses=new Set([a.parent_email??"",...(additional.get(a.id)??[])].map(value=>String(value).trim().toLowerCase()));
+  for(const email of addresses){
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))continue;
+   const item=emails.get(email)??{email,athletes:[]};
+   item.athletes.push([a.athlete_first_name,a.athlete_last_name].filter(Boolean).join(" "));
+   emails.set(email,item);
+  }
  }
  return [...emails.values()].sort((a,b)=>a.email.localeCompare(b.email));
 }
