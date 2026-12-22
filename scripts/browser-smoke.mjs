@@ -76,6 +76,8 @@ if(seasonOnly){
   await db.query("update tryout_submissions set athlete_first_name='Sam',athlete_last_name='Example',parent_email='fixture@example.invalid' where id=$1",[registration]);
   await db.query("update teams set name='Fixture 12U' where id=$1",[team]);
   await db.exec(fs.readFileSync("supabase/migrations/20261221140000_season_payment_preview.sql","utf8"));
+  await db.exec(fs.readFileSync("supabase/migrations/20261221210000_season_unmatched_checkout.sql","utf8"));
+  await db.query("insert into team_fee_settings(id,default_fee_cents,updated_by) values('default',75000,$1)",[owner]);
   await db.query("insert into team_fee_accounts(registration_id,team_id,season,fee_cents,created_by) values($1,$2,'2027',75000,$3)",[registration,team,owner]);
 }
 let uploads = 0,
@@ -222,6 +224,12 @@ const fixture = createServer(async (req, res) => {
         return send(200,(await db.query("select register_season_payment_attempt($1,$2,$3,$4,$5) as state",[body.p_id,body.p_name,body.p_email,body.p_age_group,body.p_amount_cents])).rows[0].state);
       }else if(seasonOnly && name==="reserve_team_fee_checkout"){
         await db.query("select reserve_team_fee_checkout($1,$2,$3,$4)",[body.p_id,body.p_account_id,body.p_amount_cents,body.p_created_by]);return send(200,null);
+      }else if(seasonOnly && name==="reserve_unmatched_season_checkout"){
+        await db.query("select reserve_unmatched_season_checkout($1)",[body.p_id]);return send(200,null);
+      }else if(seasonOnly && name==="allocate_unmatched_season_checkout"){
+        await db.query("select allocate_unmatched_season_checkout($1,$2,$3)",[body.p_id,body.p_account_id,body.p_actor]);return send(200,null);
+      }else if(seasonOnly && name==="sync_unmatched_season_checkout"){
+        await db.query("select sync_unmatched_season_checkout($1,$2,$3,$4,$5,$6)",[body.p_id,body.p_session_id,body.p_intent_id,body.p_paid,body.p_refunded_cents,body.p_status]);return send(200,null);
       }else if(seasonOnly && name==="sync_team_fee_checkout"){
         await db.query("select sync_team_fee_checkout($1,$2,$3,$4,$5,$6)",[body.p_id,body.p_session_id,body.p_intent_id,body.p_paid,body.p_refunded_cents,body.p_status]);return send(200,null);
       }else if(seasonOnly && name==="claim_season_payment_notification"){
@@ -615,7 +623,7 @@ try {
     for(const [label,custom,cents] of [["$250 — installment",null,25000],["$375 — half of season fee",null,37500],["Custom amount","125",12500]]){
       await guest.goto(origin+"/payments");
       await guest.getByLabel("Athlete’s full name").fill("Sam Example");
-      await guest.getByLabel("Parent / guardian registration email").fill("fixture@example.invalid");
+      await guest.getByLabel("Parent / guardian email").fill("fixture@example.invalid");
       await guest.getByLabel("Age group").selectOption("12U/13U");
       await guest.getByRole("radio",{name:label,exact:true}).check();
       if(custom)await guest.getByLabel("Amount ($)",{exact:true}).fill(custom);
@@ -640,7 +648,7 @@ try {
     await db.query("insert into team_fee_accounts(registration_id,team_id,season,fee_cents,created_by) values($1,$2,'2027',75000,$3)",[fullId,team,owner]);
     await guest.goto(origin+"/payments");
     await guest.getByLabel("Athlete’s full name").fill("Full Example");
-    await guest.getByLabel("Parent / guardian registration email").fill(fullEmail);
+    await guest.getByLabel("Parent / guardian email").fill(fullEmail);
     await guest.getByLabel("Age group").selectOption("12U/13U");
     await guest.getByRole("radio",{name:"$750 — full season fee",exact:true}).check();
     assert.ok(await guest.getByText("$750.00",{exact:true}).isVisible());
@@ -658,17 +666,33 @@ try {
     await fullArticle.waitFor();
     assert.equal(await fullArticle.getByText("Paid",{exact:true}).locator("..").locator("strong").innerText(),"$750.00");
     assert.equal(await fullArticle.getByText("Owes",{exact:true}).locator("..").locator("strong").innerText(),"$0.00");
-    // A mismatched registration goes to coach review and never creates a payment or email.
+    // A mismatched registration reaches Stripe, then becomes a paid-but-unallocated item.
+    const reviewId=crypto.randomUUID(), reviewAccount=crypto.randomUUID();
+    registrations.push({...registrations[0],id:reviewId,tryout_id:"DMV-FIXTURE-REVIEW",athlete_first_name:"Unknown",athlete_last_name:"Example",parent_email:"original@example.invalid"});
+    await db.query("insert into tryout_submissions(id,athlete_first_name,athlete_last_name,parent_email) values($1,'Unknown','Example','original@example.invalid')",[reviewId]);
+    await db.query("insert into team_fee_accounts(id,registration_id,team_id,season,fee_cents,created_by) values($1,$2,$3,'2027',75000,$4)",[reviewAccount,reviewId,team,owner]);
     const beforeReview=seasonSessions.size, beforeNotices=seasonEmails.length;
     await guest.goto(origin+"/payments");
     await guest.getByLabel("Athlete’s full name").fill("Unknown Example");
-    await guest.getByLabel("Parent / guardian registration email").fill("unknown@example.invalid");
+    await guest.getByLabel("Parent / guardian email").fill("unknown@example.invalid");
     await guest.getByLabel("Age group").selectOption("15U");
     await guest.getByRole("button",{name:"Continue to secure payment"}).click();
-    await guest.getByRole("heading",{name:"Details received for coach review"}).waitFor();
-    assert.equal(seasonSessions.size,beforeReview);assert.equal(seasonEmails.length,beforeNotices);
+    await guest.getByRole("heading",{name:"Synthetic checkout only"}).waitFor();
+    assert.equal(seasonSessions.size,beforeReview+1);assert.equal(seasonEmails.length,beforeNotices);
+    const pendingSession=[...seasonSessions.values()].at(-1);assert.equal(pendingSession.metadata.fee_account_id,"unmatched");
+    pendingSession.payment_status="paid";pendingSession.status="complete";
+    await webhook(pendingSession);await webhook(pendingSession);
+    assert.equal(seasonEmails.length,beforeNotices+2);
+    assert.equal((await db.query("select count(*)::int n from team_fee_transactions where account_id=$1",[reviewAccount])).rows[0].n,0);
     await portal.goto(origin+"/admin/payments");
-    await portal.getByText("Unknown Example · 15U",{exact:false}).waitFor();
+    await portal.getByText("unknown example · 15U",{exact:false}).waitFor();
+    await portal.getByLabel("Assign account for unknown example").selectOption(reviewAccount);
+    portal.once("dialog",dialog=>dialog.accept());
+    await portal.getByRole("button",{name:"Assign payment"}).click();
+    await portal.getByRole("heading",{name:"Confirmed payments awaiting roster match (0)"}).waitFor();
+    await webhook(pendingSession);
+    assert.equal((await db.query("select count(*)::int n from team_fee_transactions where account_id=$1",[reviewAccount])).rows[0].n,1);
+    assert.equal(seasonEmails.length,beforeNotices+2);
     assert.deepEqual(databaseErrors,[]);
     console.log("SEASON PORTAL PASS: public selectors, synthetic checkout, signed webhook, actual SQL, owner-only ledger, balance rendering, duplicate suppression and fake notifications. No real provider calls.");
     await guestContext.close();await ownerContext.close();

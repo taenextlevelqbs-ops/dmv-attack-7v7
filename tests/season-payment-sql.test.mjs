@@ -41,3 +41,31 @@ test("isolated SQL: payment request throttle, staff-only rows, all presets and c
   }
  }finally{await db.close()}
 });
+
+test("unmatched payment: no credit until owner assigns; duplicate and refunds safe",async()=>{
+ const db=new PGlite();
+ try {
+ const owner=randomUUID(), registration=randomUUID(),team=randomUUID(),account=randomUUID(),id=randomUUID();
+ await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create schema auth; create table auth.users(id uuid primary key); create table public.tryout_submissions(id uuid primary key, athlete_first_name text, athlete_last_name text,parent_email text); create table public.teams(id uuid primary key,name text);");
+ await db.query("insert into auth.users values($1)",[owner]);await db.query("insert into tryout_submissions values($1,'Synthetic','Athlete','original@example.invalid')",[registration]);await db.query("insert into teams values($1,'15U')",[team]);
+ for(const file of ["20261021_team_fee_ledger.sql","20261021_stripe_checkout.sql","20261221140000_season_payment_preview.sql","20261221210000_season_unmatched_checkout.sql"]) await db.exec(fs.readFileSync("supabase/migrations/"+file,"utf8"));
+ await db.query("insert into team_fee_settings(id,default_fee_cents,updated_by) values('default',75000,$1)",[owner]);
+ await db.query("insert into team_fee_accounts(id,registration_id,team_id,season,fee_cents,created_by) values($1,$2,$3,'2027',75000,$4)",[account,registration,team,owner]);
+ for(const role of ["anon","authenticated"]){
+ await db.exec("set role "+role);await assert.rejects(db.query("select reserve_unmatched_season_checkout($1)",[id]),/permission denied/);await db.exec("reset role");
+ }
+ await db.exec("set role service_role");
+ await db.query("select register_season_payment_attempt($1,'synthetic athlete','changed@example.invalid','15U',25000)",[id]);
+ await db.query("select reserve_unmatched_season_checkout($1)",[id]);await db.query("select reserve_unmatched_season_checkout($1)",[id]);
+ const sync=(paid,refund,status)=>db.query("select sync_unmatched_season_checkout($1,$2,$3,$4,$5,$6)",[id,"cs_"+id,"pi_"+id,paid,refund,status]);
+ const count=async(table)=>(await db.query("select count(*)::int n from "+table)).rows[0].n;
+ await sync(false,0,"PENDING");assert.equal(await count("season_payment_notifications"),0);
+ const allocate=()=>db.query("select allocate_unmatched_season_checkout($1,$2,$3)",[id,account,owner]);
+ await assert.rejects(allocate(),/not eligible/);
+ await sync(true,0,"PAID");await sync(true,0,"PAID");assert.equal(await count("season_payment_notifications"),2);assert.equal(await count("team_fee_transactions"),0);
+ await sync(true,5000,"PARTIALLY_REFUNDED");await allocate();await allocate();await sync(true,5000,"PARTIALLY_REFUNDED");
+ assert.equal(await count("team_fee_transactions"),2);assert.equal(await count("season_payment_notifications"),2);
+ await sync(true,10000,"PARTIALLY_REFUNDED");assert.equal(await count("team_fee_transactions"),3);
+ const net=(await db.query("select sum(case when kind='PAYMENT' then amount_cents else -amount_cents end)::int n from team_fee_transactions")).rows[0].n;assert.equal(net,15000);
+ } finally {await db.close();}
+});

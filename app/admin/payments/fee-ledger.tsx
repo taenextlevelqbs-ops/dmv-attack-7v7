@@ -237,7 +237,7 @@ export default function FeeLedger() {
           View $20 tryout payments →
         </Link>
         <StripeStatus />
-        <SeasonReview />
+        <SeasonReview onAllocated={()=>void load()} accounts={(data?.accounts||[]).filter(a=>a.season==="2027").map(a=>{const r=data?.registrations.find(r=>r.id===a.registration_id);const team=data?.teams.find(t=>t.id===a.team_id);return {id:a.id,label:(r? r.athlete_first_name+" "+r.athlete_last_name:"Unknown athlete")+" · "+(team?.name||"Team")+" · "+formatMoney(a.balance_cents)+" remaining"};}).sort((a,b)=>a.label.localeCompare(b.label))} />
         {loading && (
           <p role="status" className="py-8">
             Loading fee records…
