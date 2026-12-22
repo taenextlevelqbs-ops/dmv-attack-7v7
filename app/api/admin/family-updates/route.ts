@@ -8,6 +8,7 @@ const groups = ["10U","12U","14U","15U","18U"];
 type Candidate = {
   id:string; age_group:string; athlete_first_name:string; athlete_last_name:string;
   parent_guardian_name:string|null; parent_email:string|null; status:string; communication_consent:boolean;
+  tryout_id:string|null; information_confirmed:boolean|null; roster_understanding:boolean|null;
 };
 type Assignment={tryout_submission_id:string;team_id:string;roster_status:string};
 type JerseyRow={registration_id:string;choices:number[]|null;jersey_size:string|null};
@@ -24,15 +25,20 @@ async function checkStaff() {
  return !error && profile && ["OWNER","ADMIN"].includes(profile.role) ? user : null;
 }
 async function audience(admin:ReturnType<typeof adminClient>,division:string,teamId:string|null,submissionFilter:"all"|"missing_jersey"){
- const {data:athletes,error:athleteError}=await admin.from("tryout_submissions")
-   .select("id,age_group,athlete_first_name,athlete_last_name,parent_guardian_name,parent_email,status,communication_consent")
-   .eq("age_group",division).eq("status","ACCEPTED").eq("communication_consent",true).limit(1000);
+ let query=admin.from("tryout_submissions")
+   .select("id,age_group,athlete_first_name,athlete_last_name,parent_guardian_name,parent_email,status,communication_consent,tryout_id,information_confirmed,roster_understanding")
+   .eq("status","ACCEPTED");
+ if(division!=="ALL")query=query.eq("age_group",division);
+ const {data:athletes,error:athleteError}=await query.limit(1000);
  if(athleteError)throw athleteError;
  const {data:assignments,error:assignmentError}=await admin.from("roster_assignments")
    .select("tryout_submission_id,team_id,roster_status").in("roster_status",["ACCEPTED","ACTIVE","OFFERED"]).limit(2000);
  if(assignmentError)throw assignmentError;
- const matching=(athletes??[] as Candidate[]).filter(a=>!teamId ||
-   (assignments??[] as Assignment[]).some(t=>t.tryout_submission_id===a.id && t.team_id===teamId && ["ACCEPTED","ACTIVE"].includes(t.roster_status)));
+ // Staff-created entries have no completed consent form. Include them for essential roster operations only;
+ // never interpret a missing form as promotional consent, or include declined self-registration records.
+ const matching=(athletes??[] as Candidate[]).filter(a=>
+   (a.communication_consent===true || (a.communication_consent===false && a.tryout_id?.startsWith("DIRECT-") && a.information_confirmed===false && a.roster_understanding===false)) &&
+   (!teamId || (assignments??[] as Assignment[]).some(t=>t.tryout_submission_id===a.id && t.team_id===teamId && ["ACCEPTED","ACTIVE"].includes(t.roster_status))));
  let selected=matching;
  if(submissionFilter==="missing_jersey" && matching.length){
   const {data:jerseys,error:jerseyError}=await admin.from("family_jersey_choices")
@@ -82,13 +88,13 @@ export async function GET(request:Request){
   const previewGroup=params.get("age_group");
   const previewTeam=params.get("team_id");
   const submissionFilter=params.get("submission_filter")==="missing_jersey"?"missing_jersey":"all";
-  if(previewGroup && !groups.includes(previewGroup))return NextResponse.json({error:"Invalid division"},{status:400});
+  if(previewGroup && previewGroup!=="ALL" && !groups.includes(previewGroup))return NextResponse.json({error:"Invalid division"},{status:400});
   if(previewTeam && (!previewGroup || !teams.some(t=>t.id===previewTeam && t.age_group===previewGroup)))return NextResponse.json({error:"Invalid team"},{status:400});
   if(previewGroup){
    const recipients=await audience(admin,previewGroup,previewTeam,submissionFilter);
    return NextResponse.json({recipients,submission_filter:submissionFilter,digest:await digestAudience(recipients)},{headers:{"Cache-Control":"private, no-store"}});
   }
-  const result=await Promise.all(groups.map(async age_group=>({age_group,recipients:await audience(admin,age_group,null,"all")})));
+  const result=await Promise.all([...groups,"ALL"].map(async age_group=>({age_group,recipients:await audience(admin,age_group,null,"all")})));
   const {data:history,error:historyError}=await admin.from("family_update_campaigns")
     .select("id,age_group,team_id,subject,recipient_count,sent_count,failed_count,created_at")
     .order("created_at",{ascending:false}).limit(20);
@@ -116,7 +122,7 @@ export async function POST(request:Request){
   if(process.env.DMV_ATTACK_DECISION_EMAILS_ENABLED!=="true"||!process.env.RESEND_API_KEY||!process.env.DMV_ATTACK_EMAIL_FROM)
    return NextResponse.json({error:"Email delivery is not configured"},{status:503});
   const recipients=await audience(admin,group,teamId,submissionFilter);
-  if(!recipients.length)return NextResponse.json({error:submissionFilter==="missing_jersey"?"No accepted families missing jersey choices or size are in this group.":"No accepted families with email consent are in this group."},{status:400});
+  if(!recipients.length)return NextResponse.json({error:submissionFilter==="missing_jersey"?"No accepted families missing jersey choices or size are in this group.":"No eligible accepted families are in this group."},{status:400});
   if(recipients.length>100)return NextResponse.json({error:"This group has more than 100 families. Contact an administrator to split the mailing."},{status:400});
   // A preview digest must match the exact on-screen set of recipients before sending.
   const digest=await digestAudience(recipients);
