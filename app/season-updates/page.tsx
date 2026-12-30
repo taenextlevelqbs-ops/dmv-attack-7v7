@@ -46,24 +46,24 @@ export default function SeasonUpdatesPage() {
         <section aria-labelledby="news-heading" className="rounded-2xl border border-lime-400/35 bg-lime-400/10 p-5 sm:p-7">
           <h2 id="news-heading" className="text-lg font-black uppercase text-lime-300">Latest update</h2>
           <p className="mt-2 text-lg font-bold">Holiday break & preseason planning</p>
-          <p className="mt-2 text-sm leading-relaxed text-white/80">Our coaches are finalizing the January and February practice schedule. Uniform orders are planned for this week. Please submit any outstanding jersey choices as soon as possible.</p>
+          <p className="mt-2 text-sm leading-relaxed text-white/80">Our January and February practice schedule is posted below. Uniform orders are planned for this week. Please submit any outstanding jersey choices as soon as possible.</p>
           <p className="mt-3 text-sm text-white/65">Our first scheduled tournament is February 27–28.</p>
         </section>
         <section id="practice" aria-labelledby="practice-heading" className={section}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="practice-heading" className={heading}>Practice schedule</h2>
-            <span className="rounded-full border border-amber-300/50 px-3 py-1 text-xs font-bold text-amber-200">Proposed · pending approval</span>
+            <span className="rounded-full border border-lime-300/50 px-3 py-1 text-xs font-bold text-lime-200">Scheduled · weather permitting</span>
           </div>
-          <p className="mt-3 text-sm leading-relaxed text-white/70">Dates, location and times are pending final coaching and field confirmation. Please wait for the official announcement before making plans.</p>
+          <p className="mt-3 text-sm leading-relaxed text-white/70">Practice dates, location and times are subject to weather and field availability. Changes will be communicated by email.</p>
           <ul className="mt-5 divide-y divide-white/10 border-y border-white/10">
-            {practiceDates.map(date => <li key={date} className="flex flex-wrap items-center justify-between gap-2 py-4"><span className="text-base font-bold">Sunday, {date}</span><span className="text-sm text-white/60">Proposed practice</span></li>)}
+            {practiceDates.map(date => <li key={date} className="flex flex-wrap items-center justify-between gap-2 py-4"><span className="text-base font-bold">Sunday, {date}</span><span className="text-sm text-white/60">Team practice</span></li>)}
           </ul>
           <p className="mt-4 text-sm text-white/70">No planned practice on January 17 (MLK weekend) or February 14 (Valentine&apos;s Day weekend).</p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-white/10 bg-black/30 p-4"><p className="text-sm text-white/65">12U / 13U &amp; 14U</p><p className="mt-1 text-xl font-black">2:00–3:15 PM</p></div>
             <div className="rounded-xl border border-white/10 bg-black/30 p-4"><p className="text-sm text-white/65">All 15U &amp; 18U</p><p className="mt-1 text-xl font-black">3:15–4:30 PM</p></div>
           </div>
-          <div className="mt-5"><p className="font-bold">Proposed location: Independence High School</p><a className="mt-1 inline-block text-sm text-lime-300 underline underline-offset-4" href="https://www.google.com/maps/search/?api=1&query=23115+Learning+Circle+Ashburn+VA+20148">23115 Learning Circle, Ashburn, VA 20148</a></div>
+          <div className="mt-5"><p className="font-bold">Location: Independence High School</p><a className="mt-1 inline-block text-sm text-lime-300 underline underline-offset-4" href="https://www.google.com/maps/search/?api=1&query=23115+Learning+Circle+Ashburn+VA+20148">23115 Learning Circle, Ashburn, VA 20148</a></div>
           <p className="mt-4 text-sm text-white/65">Times are Eastern. Weather, field availability and school sports commitments may affect practices.</p>
         </section>
         <section id="tournaments" aria-labelledby="tournaments-heading" className={section}>
