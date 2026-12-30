@@ -14,7 +14,7 @@ const tournaments = [
   ["May 1–2, 2027", "National Championship", "Indianapolis, IN"],
 ];
 
-export default function FamilyInfoIntake() {
+export default function FamilyInfoIntake({ showSeasonDetails = true }: { showSeasonDetails?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -88,6 +88,7 @@ export default function FamilyInfoIntake() {
       <p className="text-sm text-neutral-400">Coaches will review your choices and confirm the final number.</p>
     </form>
 
+    {showSeasonDetails && <>
     <details className="rounded-xl border border-white/20 p-4">
       <summary className="cursor-pointer font-bold text-lime-300">Practice details</summary>
       <div className="mt-3 space-y-3">
@@ -108,5 +109,6 @@ export default function FamilyInfoIntake() {
         </li>)}
       </ul>
     </details>
+    </>}
   </div>;
 }
