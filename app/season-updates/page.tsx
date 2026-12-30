@@ -37,7 +37,7 @@ export default function SeasonUpdatesPage() {
         <div className="border-b border-white/15 pb-8">
           <p className="text-xs font-bold uppercase tracking-widest text-lime-400">2027 7v7 Season</p>
           <h1 className="mt-3 text-5xl font-black uppercase leading-none tracking-tight sm:text-7xl">Season <span className="text-lime-400">updates.</span></h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/75">Bookmark this page for practice plans, tournament information, jersey news and payment reminders throughout the season.</p>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/75">Bookmark this page for practice plans, tournament information, jersey news and payment reminders throughout the season. Families will continue to receive schedule updates and important announcements by email.</p>
           <p className="mt-4 text-xs text-white/55">Last updated {updated}</p>
           <nav aria-label="Page sections" className="mt-6 flex flex-wrap gap-x-5 gap-y-3 text-sm font-bold text-lime-300">
             <a href="#practice">Practices</a><a href="#tournaments">Tournaments</a><a href="#uniforms">Uniforms</a><a href="#payments">Payments</a>
@@ -60,8 +60,8 @@ export default function SeasonUpdatesPage() {
           </ul>
           <p className="mt-4 text-sm text-white/70">No planned practice on January 17 (MLK weekend) or February 14 (Valentine&apos;s Day weekend).</p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-white/10 bg-black/30 p-4"><p className="text-sm text-white/65">12U / 13U &amp; 14U</p><p className="mt-1 text-xl font-black">2:00–3:00 PM</p></div>
-            <div className="rounded-xl border border-white/10 bg-black/30 p-4"><p className="text-sm text-white/65">All 15U &amp; 18U</p><p className="mt-1 text-xl font-black">3:00–4:15 PM</p></div>
+            <div className="rounded-xl border border-white/10 bg-black/30 p-4"><p className="text-sm text-white/65">12U / 13U &amp; 14U</p><p className="mt-1 text-xl font-black">2:00–3:15 PM</p></div>
+            <div className="rounded-xl border border-white/10 bg-black/30 p-4"><p className="text-sm text-white/65">All 15U &amp; 18U</p><p className="mt-1 text-xl font-black">3:15–4:30 PM</p></div>
           </div>
           <div className="mt-5"><p className="font-bold">Proposed location: Independence High School</p><a className="mt-1 inline-block text-sm text-lime-300 underline underline-offset-4" href="https://www.google.com/maps/search/?api=1&query=23115+Learning+Circle+Ashburn+VA+20148">23115 Learning Circle, Ashburn, VA 20148</a></div>
           <p className="mt-4 text-sm text-white/65">Times are Eastern. Weather, field availability and school sports commitments may affect practices.</p>
