@@ -30,7 +30,7 @@ export default function SeasonUpdatesPage() {
           <Link href="/" className="flex items-center gap-3 font-black uppercase tracking-tight">
             <span className="h-3 w-3 bg-lime-400" aria-hidden="true" /> DMV Attack
           </Link>
-          <Link href="/family-access" className="text-sm font-bold text-lime-300 underline underline-offset-4">Family sign-in</Link>
+          <Link href="/jersey-submission" className="text-sm font-bold text-lime-300 underline underline-offset-4">Jersey submission</Link>
         </div>
       </header>
       <div className="mx-auto max-w-5xl space-y-6 px-5 pb-16 pt-10 sm:px-8 sm:pt-16">
@@ -76,7 +76,7 @@ export default function SeasonUpdatesPage() {
         <section id="uniforms" aria-labelledby="uniforms-heading" className={section}>
           <h2 id="uniforms-heading" className={heading}>Uniforms</h2>
           <p className="mt-3 leading-relaxed text-white/75">Jerseys are scheduled to be ordered this week. The season package includes three custom jerseys and two team towels per athlete. If you have not submitted your three jersey number preferences and size, please do so promptly. Final numbers are assigned by coaches.</p>
-          <Link href="/family-access" className={action + " mt-5 border border-white/25 hover:border-lime-400"}>Family portal / jersey choices</Link>
+          <Link href="/jersey-submission" className={action + " mt-5 border border-white/25 hover:border-lime-400"}>Submit jersey choices</Link>
         </section>
         <section id="payments" aria-labelledby="payments-heading" className={section}>
           <h2 id="payments-heading" className={heading}>Season payments</h2>
